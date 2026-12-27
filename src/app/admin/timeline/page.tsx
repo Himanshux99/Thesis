@@ -29,6 +29,7 @@ export default async function TimelinePage() {
 
   const steps: Step[] = [
     { name: "Team formation", date: cycle.formationDeadline },
+    { name: "Mentor ranking", date: cycle.rankingDeadline },
     ...cycle.rounds.map((r, i) => ({ name: `Allocation round ${i + 1}`, date: r.deadline })),
     ...windows.map(({ form, window }): Step => {
       const date = window?.deadline ?? null;
@@ -90,7 +91,7 @@ export default async function TimelinePage() {
 
       <Panel title="Mentor allocation" aside={started ? <Status tone="done">Allocation started {showTime(started)}</Status> : <Status>Not started</Status>}>
         <ApiForm
-          key={JSON.stringify([cycle.mentorCapacity, cycle.mentorsToRank, cycle.rounds.map((r) => r.deadline)])}
+          key={JSON.stringify([cycle.rankingDeadline, cycle.mentorCapacity, cycle.mentorsToRank, cycle.rounds.map((r) => r.deadline)])}
           url="/api/admin/settings"
           label="Save settings"
           done="Settings saved"
@@ -112,6 +113,17 @@ export default async function TimelinePage() {
                   </div>
                 )}
               </div>
+              {!started && (
+                <div className={FIELD}>
+                  <Label htmlFor="rankingDeadline">Mentor ranking deadline in IST (optional)</Label>
+                  <Input
+                    id="rankingDeadline"
+                    name="rankingDeadline"
+                    type="datetime-local"
+                    defaultValue={cycle.rankingDeadline ? toInput(cycle.rankingDeadline) : ""}
+                  />
+                </div>
+              )}
               {!started && (
                 <fieldset>
                   <legend className="mb-2 text-sm font-medium">Published mentors</legend>

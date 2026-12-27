@@ -20,5 +20,8 @@ export async function POST(request: Request) {
   // JSON only, so another site cannot post here without a preflight.
   if (off() || !request.headers.get("content-type")?.startsWith("application/json")) return notFound();
   const { email } = await request.json();
-  return auth.api.signInEmail({ body: { email: String(email), password: process.env.SEED_PASSWORD ?? "" }, asResponse: true });
+  const signIn = (password = "") => auth.api.signInEmail({ body: { email: String(email), password }, asResponse: true });
+  // Faculty accounts have their own password.
+  const seeded = await signIn(process.env.SEED_PASSWORD);
+  return seeded.ok || !process.env.FACULTY_PASSWORD ? seeded : signIn(process.env.FACULTY_PASSWORD);
 }

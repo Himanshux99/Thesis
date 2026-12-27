@@ -171,3 +171,31 @@ describe("allocation APIs refuse outsiders", () => {
     expect((await call(match, admin, { teamId: team.id, mentorId: other.mentors[0].id })).status).toBe(404);
   });
 });
+
+describe("ranking deadline", () => {
+  it("is set by the admin before round 1, and closes rankings once it passes", async () => {
+    const w = await setup({ teams: 1, mentors: 2 });
+    const [leader] = w.students;
+    const [a, b] = w.mentors;
+    const save = (rankingDeadline?: string) =>
+      call(settings, w.admin, {
+        capacity: "3",
+        mentorsToRank: "2",
+        mentorIds: w.mentors.map((m) => m.id),
+        deadlines: [inDays(2), inDays(3)],
+        ...(rankingDeadline !== undefined && { rankingDeadline }),
+      });
+    const saved = async () => (await db.cycle.findUniqueOrThrow({ where: { id: w.cycle.id } })).rankingDeadline;
+
+    expect((await save(inDays(-1))).status).toBe(400);
+    expect((await save(inDays(2.5))).status).toBe(400); // after round 1
+    expect((await save(inDays(1))).status).toBe(200);
+    expect((await ranks(leader, a, b)).status).toBe(200);
+    expect((await save()).status).toBe(200); // left out keeps it
+    expect(await saved()).not.toBeNull();
+    await db.cycle.update({ where: { id: w.cycle.id }, data: { rankingDeadline: new Date(Date.now() - 1000) } });
+    expect((await ranks(leader, b, a)).status).toBe(409);
+    expect((await save("")).status).toBe(200); // blank removes it
+    expect((await ranks(leader, b, a)).status).toBe(200);
+  });
+});

@@ -51,6 +51,7 @@ model Domain {
   department   Department @relation(fields: [departmentId], references: [id])
   name         String
   teams        Team[]
+  mentors      User[]     @relation("expertise")
 
   @@unique([departmentId, name])
 }
@@ -80,6 +81,7 @@ model Cycle {
   forms               FormWindow[]
   students            User[]
   formationDeadline   DateTime?
+  rankingDeadline     DateTime? // last moment a team may rank mentors
   minDomains          Int           @default(3)
   marking             Json? // review marking categories; null uses the defaults
 
@@ -127,6 +129,7 @@ model User {
   disabledAt    DateTime?
 
   sessions    Session[]
+  expertise   Domain[]      @relation("expertise")
   published   CycleMentor[]
   accounts    Account[]
   memberships TeamMember[]

@@ -51,10 +51,11 @@ test("invite before sign-up, rank, start, reject, accept, and a manual match", a
   await leader.reload();
   await leader.getByRole("button", { name: "Lock team" }).click();
   await yes(leader);
-  await leader.getByLabel("Choice 1").selectOption({ label: m1.name });
-  await leader.getByLabel("Choice 2").selectOption({ label: m2.name });
+  await leader.getByRole("button", { name: m1.name }).click();
+  await leader.getByRole("button", { name: m2.name }).click();
   await leader.getByRole("button", { name: "Save ranking" }).click();
-  await expect(leader.getByRole("listitem").filter({ hasText: m2.name })).toBeVisible();
+  await leader.reload();
+  await expect(leader.getByRole("button", { name: m2.name })).toHaveAttribute("aria-pressed", "true");
   await fitsScreen(leader);
 
   // A second team that never ranks ends up with the admin.

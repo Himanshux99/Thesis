@@ -9,7 +9,7 @@ import { mentorWhere } from "@/modules/users/roles";
 import { askNext, settle } from "./engine";
 import { advanceExpired, audit, loadState, saveState, statuses, withCycle } from "./store";
 
-export type Settings = { capacity: number; deadlines: string[]; mentorsToRank?: number; mentorIds?: string[] };
+export type Settings = { capacity: number; deadlines: string[]; mentorsToRank?: number; mentorIds?: string[]; rankingDeadline?: string };
 
 export async function saveSettings({ user, scope }: Viewer, settings: Settings) {
   await advanceExpired(scope);
@@ -29,9 +29,19 @@ export async function saveSettings({ user, scope }: Viewer, settings: Settings) 
     });
     if (started && deadlines.length < rounds.length) throw new HttpError(409, "Rounds cannot be removed after allocation starts");
 
+    // Left out keeps the saved one; blank removes it.
+    const rankingDeadline = settings.rankingDeadline === undefined ? undefined : settings.rankingDeadline ? fromInput(settings.rankingDeadline) : null;
+    if (rankingDeadline && minute(rankingDeadline) !== minute(cycle.rankingDeadline ?? undefined)) {
+      if (rankingDeadline <= now) throw new HttpError(400, "A new deadline must be in the future");
+    }
+    if (!started) {
+      const last = rankingDeadline === undefined ? cycle.rankingDeadline : rankingDeadline;
+      if (last && last >= deadlines[0]) throw new HttpError(400, "Mentor ranking must close before round 1 ends");
+    }
+
     const { capacity, mentorsToRank, mentorIds } = settings;
     if (started) {
-      if (mentorsToRank !== undefined || mentorIds) throw new HttpError(409, "Mentors are fixed once allocation starts");
+      if (mentorsToRank !== undefined || mentorIds || rankingDeadline !== undefined) throw new HttpError(409, "Mentors are fixed once allocation starts");
       if (capacity < cycle.mentorCapacity) throw new HttpError(409, "Capacity cannot be lowered after allocation starts");
     } else {
       if (!mentorsToRank || !mentorIds) throw new HttpError(400, "Choose the mentors and how many teams rank");
@@ -42,11 +52,11 @@ export async function saveSettings({ user, scope }: Viewer, settings: Settings) 
       await tx.cycleMentor.deleteMany({ where: { cycleId: cycle.id } });
       await tx.cycleMentor.createMany({ data: ids.map((mentorId) => ({ cycleId: cycle.id, mentorId })) });
     }
-    await tx.cycle.update({ where: { id: cycle.id }, data: { mentorCapacity: capacity, mentorsToRank } });
+    await tx.cycle.update({ where: { id: cycle.id }, data: { mentorCapacity: capacity, mentorsToRank, rankingDeadline } });
     await tx.round.deleteMany({ where: { cycleId: cycle.id } });
     await tx.round.createMany({ data: deadlines.map((deadline, i) => ({ cycleId: cycle.id, number: i + 1, deadline })) });
     await audit(tx, cycle.id, user.id, "settings.saved", {
-      before: { capacity: cycle.mentorCapacity, mentorsToRank: cycle.mentorsToRank, deadlines: rounds.map((r) => r.deadline.toISOString()) },
+      before: { rankingDeadline: cycle.rankingDeadline?.toISOString() ?? null, capacity: cycle.mentorCapacity, mentorsToRank: cycle.mentorsToRank, deadlines: rounds.map((r) => r.deadline.toISOString()) },
       after: { ...settings, deadlines: deadlines.map((d) => d.toISOString()) },
     });
   });

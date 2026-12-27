@@ -10,6 +10,7 @@ const schema = z.strictObject({
   deadlines: z.array(dateTimeInput).max(12),
   mentorsToRank: z.coerce.number().int().min(1).max(20).optional(),
   mentorIds: z.array(z.string().max(100)).max(200).optional(),
+  rankingDeadline: dateTimeInput.optional(),
 });
 
 export const POST = (request: Request) =>

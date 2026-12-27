@@ -15,9 +15,12 @@ export function LoginForm({ next }: { next: string }) {
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    // Every account is on the college domain, so the part before the @ is enough.
+    const typed = String(form.get("email")).trim();
+    const email = typed.includes("@") ? typed : `${typed}@vit.edu.in`;
     setSending(true);
     setError("");
-    const { error } = await authClient.signIn.email({ email: String(form.get("email")), password: String(form.get("password")) });
+    const { error } = await authClient.signIn.email({ email, password: String(form.get("password")) });
     if (!error) return window.location.assign(next);
     setError(error.message ?? "Could not log in");
     setSending(false);
@@ -26,7 +29,10 @@ export function LoginForm({ next }: { next: string }) {
   return (
     <form method="post" onSubmit={submit} className="flex flex-col gap-3">
       <Label htmlFor="email">Email</Label>
-      <Input id="email" name="email" type="email" autoComplete="username" required />
+      <Input id="email" name="email" autoComplete="username" autoCapitalize="none" spellCheck={false} placeholder="firstname.lastname" aria-describedby="email-hint" required />
+      <p id="email-hint" className="text-xs text-muted-foreground">
+        You can leave out @vit.edu.in.
+      </p>
       <Label htmlFor="password">Password</Label>
       <Input id="password" name="password" type="password" autoComplete="current-password" required />
       {error && (

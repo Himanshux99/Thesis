@@ -10,7 +10,7 @@ import { isMentor } from "./roles";
 export const listUsers = ({ scope }: Viewer) =>
   db.user.findMany({
     where: { departmentId: scope.departmentId, OR: [{ role: { not: "student" } }, { cycleId: scope.cycleId }] },
-    select: { id: true, name: true, email: true, role: true, isMentor: true, disabledAt: true, rollNumber: true, division: true },
+    select: { id: true, name: true, email: true, role: true, isMentor: true, disabledAt: true, rollNumber: true, division: true, expertise: { select: { id: true, name: true } } },
     orderBy: [{ role: "asc" }, { name: "asc" }],
   });
 
@@ -62,6 +62,16 @@ export async function resetPassword(viewer: Viewer, userId: string, password: st
   if (!count) throw new HttpError(409, "This account has no password");
   if (userId !== viewer.user.id) await db.session.deleteMany({ where: { userId } });
   await audit(db, viewer.scope.cycleId, viewer.user.id, "user.passwordReset", { userId });
+}
+
+export async function setExpertise(viewer: Viewer, userId: string, domainIds: string[]) {
+  const target = await findUser(viewer, userId);
+  if (!isMentor(target)) throw new HttpError(409, "Only mentors have expertise");
+  const ids = [...new Set(domainIds)];
+  const known = await db.domain.count({ where: { id: { in: ids }, departmentId: viewer.scope.departmentId } });
+  if (known !== ids.length) throw new HttpError(404, "Domain not found");
+  await db.user.update({ where: { id: userId }, data: { expertise: { set: ids.map((id) => ({ id })) } } });
+  await audit(db, viewer.scope.cycleId, viewer.user.id, "user.expertise", { userId, domainIds: ids });
 }
 
 export async function setAlsoMentor(viewer: Viewer, userId: string, value: boolean) {

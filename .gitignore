@@ -12,7 +12,7 @@
 
 # testing
 /coverage
-
+/old_website
 # next.js
 /.next/
 /out/

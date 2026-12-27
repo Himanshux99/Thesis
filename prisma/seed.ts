@@ -35,6 +35,14 @@ await ensure({ role: "super_admin", email: "admin@vit.edu.in", name: "Super Admi
 const mentors = [];
 for (let n = 1; n <= 10; n++) mentors.push(await ensure({ role: "mentor", email: `mentor${n}@vit.edu.in`, name: `Mentor ${n}` }));
 
+// Two domains of expertise each, for mentors that have none.
+const domains = await db.domain.findMany({ where: { departmentId }, orderBy: { name: "asc" } });
+for (const [i, id] of mentors.entries()) {
+  if (await db.domain.count({ where: { mentors: { some: { id } } } })) continue;
+  const picked = [domains[i % domains.length], domains[(i + 1) % domains.length]];
+  await db.user.update({ where: { id }, data: { expertise: { connect: picked.map((d) => ({ id: d.id })) } } });
+}
+
 // Students 1 to 6 have no team, for trying out teams and invites.
 for (let n = 1; n <= 6; n++) await student(n);
 

@@ -8,15 +8,15 @@ import { Shell } from "@/components/shell";
 import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { showTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
-import { advanceExpired, getCycle, listMentors } from "@/modules/allocation";
+import { advanceExpired, getCycle, listMentors, rankingClosed } from "@/modules/allocation";
 import type { Viewer } from "@/modules/auth/guard";
 import { pageViewer } from "@/modules/auth/page-viewer";
 import { findTeam, formationClosed, listInvites, needsApproval } from "@/modules/teams";
 import { listDomains } from "@/modules/workflow/cycle";
 import { InviteSearch } from "./invite-search";
+import { MentorPicker } from "./mentor-picker";
 
 export default async function StudentPage() {
   const viewer = await pageViewer("student");
@@ -33,24 +33,29 @@ export default async function StudentPage() {
       )}
       <Progress
         done={[!!team, !!team?.lockedAt, !!accepted || !!team?.preferences.length, !!accepted]}
-        deadline={
-          cycle.formationDeadline && !team?.lockedAt
-            ? closed
-              ? "The team formation deadline has passed."
-              : `Lock your team by ${showTime(cycle.formationDeadline)}.`
-            : undefined
-        }
+        deadlines={[
+          cycle.formationDeadline &&
+            !team?.lockedAt &&
+            (closed ? "The team formation deadline has passed." : `Lock your team by ${showTime(cycle.formationDeadline)}.`),
+          cycle.rankingDeadline &&
+            !cycle.allocationStartedAt &&
+            !accepted &&
+            (rankingClosed(cycle) ? "The mentor ranking deadline has passed." : `Rank your mentors by ${showTime(cycle.rankingDeadline)}.`),
+        ].filter((line) => typeof line === "string")}
       />
       {team ? (
         <div className="grid items-start gap-4 md:gap-6 lg:grid-cols-2">
           <div className="flex min-w-0 flex-col gap-4 md:gap-6">
             <Team team={team} viewer={viewer} closed={closed} />
           </div>
-          {/* Once locked, the mentor is what matters, so phones see it first. */}
-          <div className={cn("flex min-w-0 flex-col gap-4 md:gap-6", team.lockedAt && "-order-1 lg:order-none")}>
-            {team.lockedAt && <Mentor team={team} viewer={viewer} cycle={cycle} mentors={mentors} />}
+          <div className="flex min-w-0 flex-col gap-4 md:gap-6">
             <Domains team={team} viewer={viewer} domains={domains} min={cycle.minDomains} />
           </div>
+          {team.lockedAt && <Mentor team={team} viewer={viewer} cycle={cycle} mentors={mentors} />}
+          {/* Last, so phones reach it after choosing domains. With none set up, locking must not wait for them. */}
+          {!team.lockedAt && !closed && team.leaderId === viewer.user.id && (
+            <LockTeam team={team} domainsNeeded={domains.length ? Math.max(1, cycle.minDomains) : 0} />
+          )}
         </div>
       ) : closed ? (
         <Empty icon={UsersRoundIcon} title="You are not in a team">
@@ -76,7 +81,7 @@ export default async function StudentPage() {
 }
 
 // The four steps to a mentor, in order.
-function Progress({ done, deadline }: { done: boolean[]; deadline?: string }) {
+function Progress({ done, deadlines }: { done: boolean[]; deadlines: string[] }) {
   const steps = ["Team", "Lock", "Ranking", "Mentor"];
   const current = done.indexOf(false);
   return (
@@ -98,7 +103,11 @@ function Progress({ done, deadline }: { done: boolean[]; deadline?: string }) {
           </li>
         ))}
       </ol>
-      {deadline && <p className="text-center text-sm font-medium">{deadline}</p>}
+      {deadlines.map((line) => (
+        <p key={line} className="text-center text-sm font-medium">
+          {line}
+        </p>
+      ))}
     </div>
   );
 }
@@ -147,7 +156,7 @@ function Domains({ team, viewer, domains, min }: { team: Team; viewer: Viewer; d
         )
       ) : (
         <ApiForm key={team.domains.map((d) => d.id).join()} url="/api/teams/domains" label="Save domains" done="Domains saved">
-          {!team.lockedAt && min > 0 && <p className="text-muted-foreground">Choose at least {min} before locking.</p>}
+          {!team.lockedAt && <p className="text-muted-foreground">Choose at least {Math.max(1, min)} and save. You need this to lock your team.</p>}
           {domains.map((d) => (
             <label key={d.id} className={CHECK_ROW}>
               <input
@@ -227,6 +236,7 @@ function Team({ team, viewer, closed }: { team: Team; viewer: Viewer; closed: bo
       </ul>
       {!team.lockedAt && closed && <p>The admin has to approve this team now.</p>}
       {open &&
+        (!isLeader || team.members.length < 4 || team.invites.length > 0) &&
         (isLeader ? (
           <div className="flex flex-col gap-4 border-t pt-4">
             {team.invites.map((invite) => (
@@ -238,13 +248,6 @@ function Team({ team, viewer, closed }: { team: Team; viewer: Viewer; closed: bo
               </div>
             ))}
             {team.members.length < 4 && <InviteSearch invited={team.invites.map((i) => i.email)} />}
-            <div className="flex flex-col gap-2 border-t pt-4">
-              <p className="text-muted-foreground">
-                Locking is permanent: nobody can join or leave afterwards. A team under 3 members needs admin approval.
-              </p>
-              <ApiForm url="/api/teams/lock" label="Lock team" done="Team locked" confirm="Lock the team? This cannot be undone." />
-              <ApiForm url="/api/teams/delete" label="Delete team" variant="destructive" compact done="Team deleted" confirm="Delete this team?" />
-            </div>
           </div>
         ) : (
           <div className="flex flex-col gap-2 border-t pt-4">
@@ -252,6 +255,32 @@ function Team({ team, viewer, closed }: { team: Team; viewer: Viewer; closed: bo
             <ApiForm url="/api/teams/leave" label="Leave team" variant="outline" done="You left the team" confirm="Leave this team?" />
           </div>
         ))}
+    </Panel>
+  );
+}
+
+function LockTeam({ team, domainsNeeded }: { team: Team; domainsNeeded: number }) {
+  return (
+    <Panel title="Lock your team" className="lg:col-span-2">
+      <p className="text-muted-foreground">Locking is permanent: nobody can join or leave afterwards. A team under 3 members needs admin approval.</p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        {team.domains.length >= domainsNeeded ? (
+          <ApiForm url="/api/teams/lock" label="Lock team" done="Team locked" confirm="Lock the team? This cannot be undone." />
+        ) : (
+          <p className="rounded-lg bg-muted p-3 font-medium">
+            To lock your team, first choose at least {domainsNeeded} {domainsNeeded === 1 ? "domain" : "domains"} under Domains and save.
+          </p>
+        )}
+        <ApiForm
+          url="/api/teams/delete"
+          label="Delete team"
+          variant="ghost"
+          compact
+          done="Team deleted"
+          confirm="Delete this team?"
+          className="sm:ml-auto [&>button]:text-muted-foreground"
+        />
+      </div>
     </Panel>
   );
 }
@@ -269,10 +298,11 @@ function Mentor({ team, viewer, cycle, mentors }: MentorProps) {
   const pending = team.requests.find((r) => r.status === "pending" && cycle.allocationStartedAt);
   const declined = team.requests.filter((r) => r.status === "rejected" || r.status === "expired");
   const isLeader = team.leaderId === viewer.user.id;
-  const free = mentors.filter((m) => m.taken < cycle.mentorCapacity);
+  const late = rankingClosed(cycle);
+  const picking = !late && !cycle.allocationStartedAt && !accepted && !needsApproval(team) && isLeader && mentors.length >= cycle.mentorsToRank;
 
   return (
-    <Panel title="Mentor">
+    <Panel title="Mentor" className="lg:col-span-2">
       {accepted ? (
         <>
           <p className="text-lg font-semibold break-words">Mentor: {accepted.mentor.name}</p>
@@ -300,7 +330,8 @@ function Mentor({ team, viewer, cycle, mentors }: MentorProps) {
         <p>No mentor yet. The admin will match your team.</p>
       ) : null}
 
-      {!accepted && team.preferences.length > 0 && (
+      {/* The leader sees the ranking on the cards while picking. */}
+      {!accepted && !picking && team.preferences.length > 0 && (
         <div>
           <h3 className="font-medium">Your ranking</h3>
           <ol className="list-decimal pl-5">
@@ -323,30 +354,21 @@ function Mentor({ team, viewer, cycle, mentors }: MentorProps) {
       )}
 
       {!cycle.allocationStartedAt && !accepted && !needsApproval(team) &&
-        (!isLeader ? (
+        (late ? (
+          <p>The mentor ranking deadline has passed{team.preferences.length ? "." : " and your team did not rank. The admin can extend it or match your team."}</p>
+        ) : !isLeader ? (
           <p>{team.preferences.length ? "Your leader has ranked mentors." : "Waiting for the leader to rank mentors."}</p>
         ) : mentors.length < cycle.mentorsToRank ? (
           <p className="text-muted-foreground">The admin has not published the mentors yet. Ranking opens once they do.</p>
         ) : (
-          // Remount after saving, so the fields show what is stored.
-          <ApiForm key={team.preferences.map((p) => p.mentorId).join()} url="/api/teams/preferences" label="Save ranking" done="Ranking saved">
-            <p className="text-muted-foreground">Rank {cycle.mentorsToRank} mentors. You can change this until allocation starts.</p>
-            {Array.from({ length: cycle.mentorsToRank }, (_, i) => (
-              <div key={i} className="flex flex-col gap-2">
-                <Label htmlFor={`choice${i}`}>Choice {i + 1}</Label>
-                <NativeSelect id={`choice${i}`} name="mentorIds[]" required defaultValue={team.preferences[i]?.mentorId ?? ""}>
-                  <NativeSelectOption value="" disabled>
-                    Choose a mentor
-                  </NativeSelectOption>
-                  {free.map((mentor) => (
-                    <NativeSelectOption key={mentor.id} value={mentor.id}>
-                      {mentor.name}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
-              </div>
-            ))}
-          </ApiForm>
+          // Remount after saving, so the cards show what is stored.
+          <MentorPicker
+            key={team.preferences.map((p) => p.mentorId).join()}
+            mentors={mentors.map((m) => ({ id: m.id, name: m.name, domains: m.domains, full: m.taken >= cycle.mentorCapacity }))}
+            count={cycle.mentorsToRank}
+            until={cycle.rankingDeadline ? showTime(cycle.rankingDeadline) : undefined}
+            saved={team.preferences.map((p) => p.mentorId)}
+          />
         ))}
     </Panel>
   );

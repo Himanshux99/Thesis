@@ -1,13 +1,15 @@
 import { SearchXIcon } from "lucide-react";
 import { redirect } from "next/navigation";
 import { ApiForm } from "@/components/api-form";
-import { Empty, Initials, Panel, Status } from "@/components/blocks";
+import { CHECK_ROW, Empty, Initials, Panel, Status } from "@/components/blocks";
 import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { pageViewer } from "@/modules/auth/page-viewer";
 import { listUsers } from "@/modules/users/admin";
+import { isMentor } from "@/modules/users/roles";
+import { listDomains } from "@/modules/workflow/cycle";
 
 const roleText = { student: "Student", mentor: "Mentor", super_admin: "Admin" };
 
@@ -15,7 +17,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
   const viewer = await pageViewer("super_admin");
   if (!viewer.scope.cycleId) redirect("/admin/cycle");
   const q = (await searchParams).q?.trim() ?? "";
-  const users = await listUsers(viewer);
+  const [users, domains] = await Promise.all([listUsers(viewer), listDomains(viewer)]);
   const needle = q.toLowerCase();
   const shown = users.filter((u) => `${u.name} ${u.email} ${u.rollNumber ?? ""} ${roleText[u.role]}`.toLowerCase().includes(needle));
   return (
@@ -61,6 +63,13 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                     {user.division && `, division ${user.division}`}
                     {user.rollNumber && `, ${user.rollNumber}`}
                   </p>
+                  {isMentor(user) && user.expertise.length > 0 && (
+                    <p className="mt-1 flex flex-wrap gap-1">
+                      {user.expertise.map((d) => (
+                        <Status key={d.id}>{d.name}</Status>
+                      ))}
+                    </p>
+                  )}
                   <details>
                     <summary className="cursor-pointer py-2 font-medium">Manage</summary>
                     <div className="flex flex-col gap-3">
@@ -69,6 +78,32 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                         <Label htmlFor={`password-${user.id}`}>New password for {user.name}</Label>
                         <Input id={`password-${user.id}`} name="password" required minLength={8} maxLength={128} autoComplete="off" />
                       </ApiForm>
+                      {isMentor(user) && domains.length > 0 && (
+                        <ApiForm
+                          key={user.expertise.map((d) => d.id).join()}
+                          url={`/api/admin/users/${user.id}`}
+                          label="Save expertise"
+                          variant="outline"
+                          done="Expertise saved"
+                        >
+                          <input type="hidden" name="action" value="expertise" />
+                          <fieldset className="flex flex-col gap-2">
+                            <legend className="mb-2 font-medium">Domains of expertise</legend>
+                            {domains.map((d) => (
+                              <label key={d.id} className={CHECK_ROW}>
+                                <input
+                                  type="checkbox"
+                                  name="domainIds[]"
+                                  value={d.id}
+                                  defaultChecked={user.expertise.some((e) => e.id === d.id)}
+                                  className="size-4 shrink-0"
+                                />
+                                {d.name}
+                              </label>
+                            ))}
+                          </fieldset>
+                        </ApiForm>
+                      )}
                       {user.role === "super_admin" && (
                         <ApiForm url={`/api/admin/users/${user.id}`} label={user.isMentor ? "Stop mentoring" : "Also a mentor"} variant="outline" compact>
                           <input type="hidden" name="action" value={user.isMentor ? "removeMentor" : "addMentor"} />

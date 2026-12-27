@@ -14,10 +14,15 @@ export const getCycle = ({ scope }: Viewer) =>
 export async function listMentors({ scope }: Viewer) {
   const mentors = await db.user.findMany({
     where: { disabledAt: null, published: { some: { cycleId: scope.cycleId } } },
-    select: { id: true, name: true, requests: { where: { cycleId: scope.cycleId, status: "accepted" }, select: { id: true } } },
+    select: {
+      id: true,
+      name: true,
+      expertise: { select: { name: true }, orderBy: { name: "asc" } },
+      requests: { where: { cycleId: scope.cycleId, status: "accepted" }, select: { id: true } },
+    },
     orderBy: { name: "asc" },
   });
-  return mentors.map(({ id, name, requests }) => ({ id, name, taken: requests.length }));
+  return mentors.map(({ id, name, expertise, requests }) => ({ id, name, domains: expertise.map((d) => d.name), taken: requests.length }));
 }
 
 export const listRequests = ({ user, scope }: Viewer) =>
@@ -37,12 +42,16 @@ export const listPastTeams = ({ user, scope }: Viewer) =>
     orderBy: { createdAt: "desc" },
   });
 
+export const rankingClosed = (cycle: { rankingDeadline: Date | null }) =>
+  !!cycle.rankingDeadline && cycle.rankingDeadline < new Date();
+
 export async function savePreferences(viewer: Viewer, mentorIds: string[]) {
   const team = await getLedTeam(viewer);
   if (!team.lockedAt) throw new HttpError(409, "Lock your team first");
   if (needsApproval(team)) throw new HttpError(409, "A team under 3 members needs admin approval first");
   await withCycle(viewer.scope.cycleId, async (tx, cycle) => {
     if (cycle.allocationStartedAt) throw new HttpError(409, "Allocation has started, so rankings are closed");
+    if (rankingClosed(cycle)) throw new HttpError(409, "The mentor ranking deadline has passed");
     const state = await loadState(tx, cycle);
     if (mentorIds.length !== cycle.mentorsToRank || new Set(mentorIds).size !== mentorIds.length) {
       throw new HttpError(400, `Choose ${cycle.mentorsToRank} different mentors`);

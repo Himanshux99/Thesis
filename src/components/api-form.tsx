@@ -16,6 +16,7 @@ export function ApiForm({
   done = "Saved",
   variant,
   compact,
+  disabled,
   className,
   children,
 }: {
@@ -25,6 +26,7 @@ export function ApiForm({
   done?: string;
   variant?: "default" | "outline" | "destructive" | "ghost";
   compact?: boolean;
+  disabled?: boolean;
   className?: string;
   children?: React.ReactNode;
 }) {
@@ -68,7 +70,7 @@ export function ApiForm({
         type="submit"
         variant={variant}
         size={compact ? "sm" : "default"}
-        disabled={!hydrated}
+        disabled={!hydrated || disabled}
         pending={sending || refreshing}
         className={cn(compact ? "self-start" : "w-full sm:w-auto sm:self-start", children && !compact && "mt-1")}
       >
