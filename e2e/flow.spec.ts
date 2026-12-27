@@ -1,0 +1,99 @@
+import { expect, test } from "@playwright/test";
+import { toInput } from "../src/lib/time";
+import { createWorld, PASSWORD } from "../tests/world";
+import { fitsScreen, logIn, yes } from "./helpers";
+
+test("invite before sign-up, rank, start, reject, accept, and a manual match", async ({ browser }) => {
+  const w = await createWorld({ students: 3, mentors: 3 });
+  const admin = await w.addAdmin();
+  const [a, b, c] = w.students;
+  const [m1, m2, m3] = w.mentors;
+  const email = `new.${w.department.code}@vit.edu.in`.toLowerCase();
+
+  const leader = await logIn(browser, a.email);
+  await leader.getByRole("button", { name: "Create team" }).click();
+  const code = (await leader.getByTestId("team-code").innerText()).trim();
+  await leader.getByLabel("Invite by name, email or roll number").fill(b.email);
+  await leader.getByRole("button", { name: `Invite ${b.name}` }).click();
+  await expect(leader.getByText(`Invited: ${b.email}`)).toBeVisible();
+  await expect(leader.getByRole("button", { name: "Invite sent" })).toBeDisabled();
+  await leader.getByLabel("Invite by name, email or roll number").fill(email);
+  await leader.getByRole("button", { name: "Invite this email" }).click();
+  await expect(leader.getByText(`Invited: ${email}`)).toBeVisible();
+  await fitsScreen(leader);
+
+  const member = await logIn(browser, b.email);
+  await member.getByRole("button", { name: "Accept invite" }).click();
+  await expect(member.getByTestId("team-code")).toHaveText(code);
+
+  const newcomer = await (await browser.newContext()).newPage();
+  await newcomer.goto("/signup");
+  await newcomer.getByLabel("Full name").fill("Newcomer");
+  await newcomer.getByLabel("College email").fill(email);
+  await newcomer.getByLabel("Password").fill(PASSWORD);
+  await newcomer.getByLabel("Department").selectOption({ label: w.department.code });
+  await newcomer.getByLabel("Division").selectOption("A");
+  await newcomer.getByLabel("Roll number").fill("N1");
+  await fitsScreen(newcomer);
+  await newcomer.getByRole("button", { name: "Create account" }).click();
+  await newcomer.getByRole("button", { name: "Accept invite" }).click();
+  await expect(newcomer.getByTestId("team-code")).toHaveText(code);
+
+  const office = await logIn(browser, admin.email);
+  await office.getByRole("link", { name: "Forms & timeline" }).click();
+  await office.getByLabel("Mentors each team ranks").fill("2");
+  for (const [i, days] of [1, 2].entries()) {
+    await office.getByLabel(`Round ${i + 1} ends`).fill(toInput(new Date(Date.now() + days * 86_400_000)));
+  }
+  await office.getByRole("button", { name: "Save settings" }).click();
+  await expect(office.getByLabel("Round 1 ends")).not.toHaveValue("");
+
+  await leader.reload();
+  await leader.getByRole("button", { name: "Lock team" }).click();
+  await yes(leader);
+  await leader.getByLabel("Choice 1").selectOption({ label: m1.name });
+  await leader.getByLabel("Choice 2").selectOption({ label: m2.name });
+  await leader.getByRole("button", { name: "Save ranking" }).click();
+  await expect(leader.getByRole("listitem").filter({ hasText: m2.name })).toBeVisible();
+  await fitsScreen(leader);
+
+  // A second team that never ranks ends up with the admin.
+  const solo = await logIn(browser, c.email);
+  await solo.getByRole("button", { name: "Create team" }).click();
+  const soloCode = (await solo.getByTestId("team-code").innerText()).trim();
+
+  await office.getByRole("link", { name: "Teams", exact: true }).click();
+  await office.getByTestId(`team-${soloCode}`).getByRole("button", { name: "Approve team" }).click();
+  await yes(office);
+  await office.getByRole("link", { name: "Forms & timeline" }).click();
+  await office.getByRole("button", { name: "Start allocation" }).click();
+  await yes(office);
+  await expect(office.getByText("Allocation started")).toBeVisible();
+  await fitsScreen(office);
+
+  const first = await logIn(browser, m1.email);
+  await first.getByRole("button", { name: "Reject" }).click();
+  await yes(first);
+  await expect(first.getByText("No team is waiting for you.")).toBeVisible();
+
+  const second = await logIn(browser, m2.email);
+  await second.getByRole("button", { name: "Accept" }).click();
+  await yes(second);
+  await expect(second.getByText("Accepted", { exact: true })).toBeVisible();
+  await fitsScreen(second);
+
+  await office.getByRole("link", { name: "Teams", exact: true }).click();
+  const card = office.getByTestId(`team-${soloCode}`);
+  await card.getByLabel("Mentor").selectOption({ label: `${m3.name} (0/3)` });
+  await card.getByRole("button", { name: "Match manually" }).click();
+  await yes(office);
+  await expect(card.getByText(`Mentor: ${m3.name} (manual)`)).toBeVisible();
+  await expect(office.getByText("Teams: 2 of 2 have a mentor")).toBeVisible();
+  await fitsScreen(office);
+
+  for (const page of [leader, member]) {
+    await page.reload();
+    await expect(page.getByText(`Mentor: ${m2.name}`)).toBeVisible();
+    await fitsScreen(page);
+  }
+});
