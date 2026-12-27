@@ -1,0 +1,437 @@
+generator client {
+  provider = "prisma-client"
+  previewFeatures = ["relationJoins"]
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  student
+  mentor
+  super_admin
+}
+
+enum RequestStatus {
+  pending
+  accepted
+  rejected
+  expired
+  cancelled
+}
+
+enum TopicStatus {
+  pending
+  changes_requested
+  rejected
+  approved
+}
+
+enum ExtensionStatus {
+  pending
+  approved
+  rejected
+}
+
+model Department {
+  id        String     @id @default(cuid())
+  code      String     @unique
+  users     User[]
+  cycles    Cycle[]
+  domains   Domain[]
+  divisions Division[]
+}
+
+// The admin's lists. Students only pick from them.
+model Domain {
+  id           String     @id @default(cuid())
+  departmentId String
+  department   Department @relation(fields: [departmentId], references: [id])
+  name         String
+  teams        Team[]
+
+  @@unique([departmentId, name])
+}
+
+model Division {
+  departmentId String
+  department   Department @relation(fields: [departmentId], references: [id])
+  name         String
+
+  @@id([departmentId, name])
+}
+
+model Cycle {
+  id           String     @id @default(cuid())
+  name         String
+  active       Boolean    @default(true)
+  departmentId String
+  department   Department @relation(fields: [departmentId], references: [id])
+  teams        Team[]
+  // Also the row every allocation change locks, so changes run one at a time.
+  updatedAt           DateTime      @default(now()) @updatedAt
+  mentorsToRank       Int           @default(8)
+  mentorCapacity      Int           @default(3)
+  allocationStartedAt DateTime?
+  rounds              Round[]
+  mentors             CycleMentor[]
+  forms               FormWindow[]
+  students            User[]
+  formationDeadline   DateTime?
+  minDomains          Int           @default(3)
+  marking             Json? // review marking categories; null uses the defaults
+
+  // Also one active cycle per department: a partial index in the migration.
+  @@unique([departmentId, name])
+}
+
+model Round {
+  cycleId  String
+  cycle    Cycle    @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  number   Int
+  deadline DateTime
+
+  @@id([cycleId, number])
+}
+
+// Mentors published for a cycle: only these can be ranked.
+model CycleMentor {
+  cycleId  String
+  cycle    Cycle  @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  mentorId String
+  mentor   User   @relation(fields: [mentorId], references: [id])
+
+  @@id([cycleId, mentorId])
+}
+
+model User {
+  id            String     @id
+  name          String
+  email         String     @unique
+  emailVerified Boolean    @default(false)
+  image         String?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+  role          Role       @default(student)
+  departmentId  String
+  department    Department @relation(fields: [departmentId], references: [id])
+
+  division      String?
+  rollNumber    String?
+  // Students belong to the cycle they signed up in. Staff have none.
+  cycleId       String?
+  cycle         Cycle?     @relation(fields: [cycleId], references: [id])
+  isMentor      Boolean    @default(false) // a super admin who also mentors
+  disabledAt    DateTime?
+
+  sessions    Session[]
+  published   CycleMentor[]
+  accounts    Account[]
+  memberships TeamMember[]
+  requests    AllocationRequest[]
+  topicEvents TopicEvent[]
+  messages    Message[]
+  notices     Notification[]
+  pushes      PushSubscription[]
+
+  @@unique([cycleId, rollNumber])
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+}
+
+model Team {
+  id           String             @id @default(cuid())
+  code         String             @unique
+  leaderId     String
+  lockedAt     DateTime?
+  updatedAt    DateTime           @updatedAt
+  cycleId      String
+  cycle        Cycle              @relation(fields: [cycleId], references: [id])
+  departmentId String
+  members      TeamMember[]
+  approvedAt   DateTime?
+  requests     AllocationRequest[]
+  preferences  MentorPreference[]
+  invites      TeamInvite[]
+  githubUrl    String?
+  topics       Topic[]
+  uploads      Upload[]
+  messages     Message[]
+  extensions   FormExtension[]
+  domains      Domain[]
+  reviews      Review[]
+  groupId      String? // assigned at lock, e.g. IT10
+
+  @@unique([cycleId, groupId])
+}
+
+// Kept by email, so an invite to someone without an account is waiting when they sign up.
+model TeamInvite {
+  id        String   @id @default(cuid())
+  teamId    String
+  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  email     String
+  createdAt DateTime @default(now())
+
+  @@unique([teamId, email])
+  @@index([email])
+}
+
+model MentorPreference {
+  teamId   String
+  team     Team   @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  rank     Int
+  mentorId String
+
+  @@id([teamId, rank])
+  @@unique([teamId, mentorId])
+}
+
+model TeamMember {
+  teamId       String
+  team         Team   @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User   @relation(fields: [userId], references: [id])
+  cycleId      String
+  departmentId String
+
+  @@id([teamId, userId])
+  @@unique([userId, cycleId])
+}
+
+// At most one pending or accepted request per team: a partial index in the migration.
+model AllocationRequest {
+  id           String        @id @default(cuid())
+  teamId       String
+  team         Team          @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  mentorId     String
+  mentor       User          @relation(fields: [mentorId], references: [id])
+  status       RequestStatus @default(pending)
+  rank         Int? // null for an admin's manual match
+  round        Int           @default(1)
+  decidedAt    DateTime?
+  createdAt    DateTime      @default(now())
+  cycleId      String
+  departmentId String
+
+  @@index([mentorId, cycleId, status])
+  @@index([cycleId, status])
+  @@index([teamId])
+}
+
+// Append only.
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String? // null when a deadline did it
+  action    String
+  data      Json
+  cycleId   String
+  createdAt DateTime @default(now())
+
+  @@index([cycleId, createdAt])
+}
+
+// At most one approved topic per team: a partial index in the migration.
+model Topic {
+  id          String       @id @default(cuid())
+  teamId      String
+  team        Team         @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  title       String
+  description String
+  links       String[]
+  status      TopicStatus  @default(pending)
+  version     Int          @default(1) // bumped by every edit; a decision must name it
+  createdAt   DateTime     @default(now())
+  events      TopicEvent[]
+  uploads     Upload[]
+
+  @@index([teamId])
+}
+
+// Append only: the edit log and the mentor's feedback.
+model TopicEvent {
+  id        String   @id @default(cuid())
+  topicId   String
+  topic     Topic    @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  actorId   String
+  actor     User     @relation(fields: [actorId], references: [id])
+  action    String
+  feedback  String?
+  data      Json?
+  createdAt DateTime @default(now())
+
+  @@index([topicId, createdAt])
+}
+
+// A file in object storage. With neither topic nor contribution it is the signed approval form (one per team).
+model Upload {
+  id        String   @id @default(cuid())
+  teamId    String
+  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  topicId   String?
+  topic     Topic?   @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  contributionId String?
+  contribution   Contribution? @relation(fields: [contributionId], references: [id], onDelete: Cascade)
+  key       String   @unique
+  name      String
+  type      String
+  size      Int
+  ready     Boolean  @default(false) // true once storage confirms what arrived
+  createdAt DateTime @default(now())
+
+  @@index([teamId])
+}
+
+model Message {
+  id        String   @id @default(cuid())
+  teamId    String
+  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  senderId  String
+  sender    User     @relation(fields: [senderId], references: [id])
+  body      String
+  createdAt DateTime @default(now())
+
+  @@index([teamId, createdAt])
+}
+
+// Whether the admin has started a form, and its deadline. No row means not started.
+model FormWindow {
+  cycleId  String
+  cycle    Cycle     @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  form     String
+  open     Boolean   @default(false)
+  deadline DateTime?
+
+  @@id([cycleId, form])
+}
+
+// At most one pending request per team and form: a partial index in the migration.
+model FormExtension {
+  id          String          @id @default(cuid())
+  teamId      String
+  team        Team            @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  form        String
+  reason      String
+  status      ExtensionStatus @default(pending)
+  newDeadline DateTime?
+  createdAt   DateTime        @default(now())
+  decidedAt   DateTime?
+
+  @@index([teamId, form])
+  @@map("Form_Extensions")
+}
+
+enum ReviewStatus {
+  in_progress
+  submitted
+  rejected
+  completed
+}
+
+// No row means not started.
+model Review {
+  id             String         @id @default(cuid())
+  teamId         String
+  team           Team           @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  number         Int
+  status         ReviewStatus   @default(in_progress)
+  completion     Int?
+  reason         String? // why the mentor rejected it
+  domain         String?
+  qualityGrade   String?
+  nature         String?
+  submittedAt    DateTime?
+  completedAt    DateTime?
+  contributions  Contribution[]
+  marks          Mark[]
+
+  @@unique([teamId, number])
+}
+
+model Contribution {
+  id       String   @id @default(cuid())
+  reviewId String
+  review   Review   @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  userId   String
+  text     String
+  uploads  Upload[]
+
+  @@unique([reviewId, userId])
+}
+
+model Mark {
+  reviewId String
+  review   Review @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  userId   String
+  marks    Json // category name to marks
+
+  @@id([reviewId, userId])
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  text      String
+  link      String?
+  dedupeKey String? // stops a reminder being sent twice
+  createdAt DateTime  @default(now())
+  readAt    DateTime?
+
+  @@unique([userId, dedupeKey])
+  @@index([userId, createdAt])
+}
+
+model PushSubscription {
+  endpoint String @id
+  userId   String
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  p256dh   String
+  auth     String
+
+  @@index([userId])
+}
