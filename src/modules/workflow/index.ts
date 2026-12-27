@@ -1,0 +1,105 @@
+import type { Prisma } from "@/generated/prisma/client";
+import { db } from "@/lib/db";
+import { fromInput } from "@/lib/time";
+import { audit } from "@/modules/allocation/store";
+import { HttpError, isUniqueViolation, type Viewer } from "@/modules/auth/guard";
+import { notifyAdmins, notifyTeam } from "@/modules/notifications";
+import { withTeam } from "@/modules/topics/access";
+import { FORM_LABELS, type Form } from "./forms";
+
+export const getWindow = ({ scope }: Viewer, form: Form, tx: Prisma.TransactionClient = db) =>
+  tx.formWindow.findUnique({ where: { cycleId_form: { cycleId: scope.cycleId, form } } });
+
+export const listWindows = ({ scope }: Viewer) => db.formWindow.findMany({ where: { cycleId: scope.cycleId } });
+
+// Checked on every request, so the form locks at the exact time. Stopping the form overrides extensions.
+export async function formState(viewer: Viewer, form: Form, teamId: string, tx: Prisma.TransactionClient = db) {
+  const window = await getWindow(viewer, form, tx);
+  if (!window?.open) return { state: "closed" as const, deadline: null };
+  const now = new Date();
+  if (!window.deadline || window.deadline > now) return { state: "open" as const, deadline: window.deadline };
+  const extension = await tx.formExtension.findFirst({
+    where: { teamId, form, status: "approved", newDeadline: { gt: now } },
+    orderBy: { newDeadline: "desc" },
+  });
+  return extension
+    ? { state: "open" as const, deadline: extension.newDeadline }
+    : { state: "locked" as const, deadline: window.deadline };
+}
+
+export async function saveForm(viewer: Viewer, form: Form, open: boolean, input: string) {
+  const { user, scope } = viewer;
+  const deadline = input ? fromInput(input) : null;
+  const before = await getWindow(viewer, form);
+  // An unchanged past deadline is fine (stopping a finished form); a new one must be ahead.
+  const minute = (date?: Date | null) => date && Math.floor(date.getTime() / 60_000);
+  if (deadline && minute(deadline) !== minute(before?.deadline) && deadline <= new Date()) {
+    throw new HttpError(400, "A new deadline must be in the future");
+  }
+  await db.$transaction(async (tx) => {
+    await tx.formWindow.upsert({
+      where: { cycleId_form: { cycleId: scope.cycleId, form } },
+      create: { cycleId: scope.cycleId, form, open, deadline },
+      update: { open, deadline },
+    });
+    await audit(tx, scope.cycleId, user.id, `${form}Form.saved`, {
+      before: before && { open: before.open, deadline: before.deadline?.toISOString() ?? null },
+      after: { open, deadline: deadline?.toISOString() ?? null },
+    });
+  });
+}
+
+export async function requestExtension(viewer: Viewer, teamId: string, form: Form, reason: string) {
+  try {
+    await withTeam(viewer, teamId, async (tx, team) => {
+      if (team.leaderId !== viewer.user.id) throw new HttpError(403, "Only the team leader can do this");
+      if ((await formState(viewer, form, teamId, tx)).state !== "locked") {
+        throw new HttpError(409, `${FORM_LABELS[form]} is not past its deadline`);
+      }
+      if (form === "topic") {
+        if (await tx.topic.count({ where: { teamId, status: "approved" } })) throw new HttpError(409, "Your topic is already approved");
+      } else {
+        const done = { teamId, number: Number(form.slice(-1)), status: { in: ["submitted" as const, "completed" as const] } };
+        if (await tx.review.count({ where: done })) throw new HttpError(409, "This review is already submitted");
+      }
+      await tx.formExtension.create({ data: { teamId, form, reason } });
+    });
+  } catch (error) {
+    if (isUniqueViolation(error)) throw new HttpError(409, "You have already asked. Wait for the admin");
+    throw error;
+  }
+  await notifyAdmins(viewer.scope.departmentId, `A team asked for more time: ${FORM_LABELS[form]}`, { email: true, push: true });
+}
+
+export const listExtensions = ({ scope }: Viewer) =>
+  db.formExtension.findMany({
+    where: { status: "pending", team: scope },
+    include: { team: { select: { code: true } } },
+    orderBy: { createdAt: "asc" },
+  });
+
+export async function decideExtension(viewer: Viewer, id: string, decision: "approve" | "reject", input: string) {
+  const { user, scope } = viewer;
+  const newDeadline = decision === "approve" && input ? fromInput(input) : null;
+  if (decision === "approve" && !(newDeadline && newDeadline > new Date())) {
+    throw new HttpError(400, "Set a new deadline in the future");
+  }
+  const decided = await db.$transaction(async (tx) => {
+    const extension = await tx.formExtension.findFirst({ where: { id, team: scope } });
+    if (!extension) throw new HttpError(404, "Request not found");
+    const status = decision === "approve" ? "approved" : "rejected";
+    const { count } = await tx.formExtension.updateMany({
+      where: { id, status: "pending" },
+      data: { status, newDeadline, decidedAt: new Date() },
+    });
+    if (!count) throw new HttpError(409, "This request is already decided");
+    await audit(tx, scope.cycleId, user.id, `extension.${status}`, {
+      teamId: extension.teamId,
+      newDeadline: newDeadline?.toISOString() ?? null,
+    });
+    return { teamId: extension.teamId, form: extension.form as Form, status };
+  });
+  await notifyTeam(decided.teamId, `Your extension request was ${decided.status}: ${FORM_LABELS[decided.form]}`, {
+    link: decided.form === "topic" ? "/student/topics" : "/student/reviews",
+  });
+}
