@@ -1,0 +1,78 @@
+import { db } from "@/lib/db";
+import { auth } from "@/lib/auth";
+import { audit, loadState, saveState, statuses, withCycle } from "@/modules/allocation/store";
+import { close } from "@/modules/allocation/engine";
+import { createUser } from "@/modules/auth/create-user";
+import { HttpError, isUniqueViolation, type Viewer } from "@/modules/auth/guard";
+import { announce } from "@/modules/notifications/allocation";
+import { isMentor } from "./roles";
+
+export const listUsers = ({ scope }: Viewer) =>
+  db.user.findMany({
+    where: { departmentId: scope.departmentId, OR: [{ role: { not: "student" } }, { cycleId: scope.cycleId }] },
+    select: { id: true, name: true, email: true, role: true, isMentor: true, disabledAt: true, rollNumber: true, division: true },
+    orderBy: [{ role: "asc" }, { name: "asc" }],
+  });
+
+async function findUser({ scope }: Viewer, id: string) {
+  const user = await db.user.findFirst({ where: { id, departmentId: scope.departmentId } });
+  if (!user) throw new HttpError(404, "User not found");
+  return user;
+}
+
+export async function createMentor({ user, scope }: Viewer, data: { name: string; email: string; password: string }) {
+  try {
+    const mentor = await createUser({ ...data, role: "mentor", departmentId: scope.departmentId });
+    await audit(db, scope.cycleId, user.id, "user.mentorCreated", { userId: mentor.id });
+  } catch (error) {
+    if (isUniqueViolation(error)) throw new HttpError(409, "That email already has an account");
+    throw error;
+  }
+}
+
+export async function setDisabled(viewer: Viewer, userId: string, disabled: boolean) {
+  const { user, scope } = viewer;
+  if (userId === user.id) throw new HttpError(409, "You cannot disable yourself");
+  const target = await findUser(viewer, userId);
+  await db.user.update({ where: { id: userId }, data: { disabledAt: disabled ? new Date() : null } });
+  if (disabled) await db.session.deleteMany({ where: { userId } });
+  await audit(db, scope.cycleId, user.id, disabled ? "user.disabled" : "user.enabled", { userId });
+  // Teams waiting on this mentor move to their next choice now, not at the deadline.
+  if (!disabled || !isMentor(target)) return;
+  const moved = await withCycle(scope.cycleId, async (tx, cycle) => {
+    if (!cycle.allocationStartedAt) return [];
+    const state = await loadState(tx, cycle);
+    const before = statuses(state);
+    const now = new Date();
+    for (const request of state.requests.filter((r) => r.mentorId === userId && r.status === "pending")) {
+      close(state, request, "rejected", now);
+    }
+    return saveState(tx, scope, state, before, user.id);
+  });
+  await announce(moved);
+}
+
+export async function resetPassword(viewer: Viewer, userId: string, password: string) {
+  await findUser(viewer, userId);
+  const ctx = await auth.$context;
+  const { count } = await db.account.updateMany({
+    where: { userId, providerId: "credential" },
+    data: { password: await ctx.password.hash(password) },
+  });
+  if (!count) throw new HttpError(409, "This account has no password");
+  if (userId !== viewer.user.id) await db.session.deleteMany({ where: { userId } });
+  await audit(db, viewer.scope.cycleId, viewer.user.id, "user.passwordReset", { userId });
+}
+
+export async function setAlsoMentor(viewer: Viewer, userId: string, value: boolean) {
+  const target = await findUser(viewer, userId);
+  if (target.role !== "super_admin") throw new HttpError(409, "Only admins can be given mentoring as well");
+  if (!value) {
+    const { cycleId } = viewer.scope;
+    const published = await db.cycleMentor.count({ where: { cycleId, mentorId: userId } });
+    const teams = await db.allocationRequest.count({ where: { cycleId, mentorId: userId, status: { in: ["pending", "accepted"] } } });
+    if (published || teams) throw new HttpError(409, "This admin is published or has teams in this cycle");
+  }
+  await db.user.update({ where: { id: userId }, data: { isMentor: value } });
+  await audit(db, viewer.scope.cycleId, viewer.user.id, "user.alsoMentor", { userId, value });
+}

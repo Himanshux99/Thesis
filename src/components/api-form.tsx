@@ -1,0 +1,107 @@
+"use client";
+
+import { AlertDialog } from "@base-ui/react/alert-dialog";
+import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { toasts } from "./toaster";
+import { useHydrated } from "./use-hydrated";
+
+// Posts its fields to an API as JSON, then reloads the page data. A name ending in [] becomes a list.
+export function ApiForm({
+  url,
+  label,
+  confirm,
+  done = "Saved",
+  variant,
+  compact,
+  className,
+  children,
+}: {
+  url: string;
+  label: string;
+  confirm?: string;
+  done?: string;
+  variant?: "default" | "outline" | "destructive" | "ghost";
+  compact?: boolean;
+  className?: string;
+  children?: React.ReactNode;
+}) {
+  const router = useRouter();
+  const hydrated = useHydrated();
+  const [error, setError] = useState("");
+  const [sending, setSending] = useState(false);
+  const [asking, setAsking] = useState<Record<string, unknown>>();
+  const [refreshing, startRefresh] = useTransition();
+
+  function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const body: Record<string, unknown> = {};
+    for (const [name, value] of new FormData(event.currentTarget)) {
+      if (name.endsWith("[]")) ((body[name.slice(0, -2)] ??= []) as unknown[]).push(value);
+      else body[name] = value;
+    }
+    if (confirm) setAsking(body);
+    else send(body);
+  }
+
+  async function send(body: Record<string, unknown>) {
+    setSending(true);
+    setError("");
+    try {
+      const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      if (response.ok) toasts.add({ title: done });
+      else setError((await response.json().catch(() => null))?.error ?? "Something went wrong. Try again.");
+      startRefresh(() => router.refresh());
+    } catch {
+      setError("Could not reach the server. Check your connection and try again.");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <form method="post" onSubmit={submit} className={cn("flex flex-col gap-2", className)}>
+      {children}
+      <Button
+        type="submit"
+        variant={variant}
+        size={compact ? "sm" : "default"}
+        disabled={!hydrated}
+        pending={sending || refreshing}
+        className={cn(compact ? "self-start" : "w-full sm:w-auto sm:self-start", children && !compact && "mt-1")}
+      >
+        {label}
+      </Button>
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      {confirm && (
+        <AlertDialog.Root open={!!asking} onOpenChange={(open) => !open && setAsking(undefined)}>
+          <AlertDialog.Portal>
+            <AlertDialog.Backdrop className="fixed inset-0 z-40 bg-black/50" />
+            <AlertDialog.Popup className="fixed inset-x-4 bottom-4 z-50 mx-auto flex max-w-sm flex-col gap-3 rounded-xl bg-popover p-5 text-popover-foreground shadow-xl sm:top-1/2 sm:bottom-auto sm:-translate-y-1/2">
+              <AlertDialog.Title className="text-lg font-semibold">{label}</AlertDialog.Title>
+              <AlertDialog.Description className="text-sm break-words text-muted-foreground">{confirm}</AlertDialog.Description>
+              <div className="mt-2 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                <AlertDialog.Close render={<Button variant="outline" />}>Cancel</AlertDialog.Close>
+                <Button
+                  data-testid="confirm-yes"
+                  onClick={() => {
+                    send(asking!);
+                    setAsking(undefined);
+                  }}
+                >
+                  {label}
+                </Button>
+              </div>
+            </AlertDialog.Popup>
+          </AlertDialog.Portal>
+        </AlertDialog.Root>
+      )}
+    </form>
+  );
+}
