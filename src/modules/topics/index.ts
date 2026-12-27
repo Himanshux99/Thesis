@@ -12,14 +12,15 @@ export type TopicInput = { title: string; description: string; links: string[] }
 // Writes both the log the team and mentor read, and the audit log.
 export async function record(
   tx: Tx,
-  { user, scope }: Viewer,
+  { user }: Viewer,
   topicId: string,
   action: string,
   data: Prisma.InputJsonObject = {},
   feedback?: string,
 ) {
   await tx.topicEvent.create({ data: { topicId, actorId: user.id, action, data, feedback } });
-  await audit(tx, scope.cycleId, user.id, `topic.${action}`, { topicId, ...data, ...(feedback && { feedback }) });
+  const { team } = await tx.topic.findUniqueOrThrow({ where: { id: topicId }, select: { team: { select: { cycleId: true } } } });
+  await audit(tx, team.cycleId, user.id, `topic.${action}`, { topicId, ...data, ...(feedback && { feedback }) });
 }
 
 export async function assertNoApproved(tx: Tx, teamId: string) {
@@ -29,7 +30,7 @@ export async function assertNoApproved(tx: Tx, teamId: string) {
 // What must hold for a student to add or change anything on a topic.
 export async function assertOpen(tx: Tx, viewer: Viewer, teamId: string) {
   if (viewer.user.role !== "student") throw new HttpError(403, "You are not allowed to do this");
-  const { state } = await formState(viewer, "topic", teamId, tx);
+  const { state } = await formState("topic", teamId, tx);
   if (state === "closed") throw new HttpError(409, "The topic form is not open");
   if (state === "locked") throw new HttpError(409, "The deadline has passed. Your leader can ask for an extension");
   await assertNoApproved(tx, teamId);
@@ -96,7 +97,7 @@ export const saveGithub = (viewer: Viewer, teamId: string, url: string) =>
       throw new HttpError(409, "A topic must be approved first");
     }
     await tx.team.update({ where: { id: teamId }, data: { githubUrl: url } });
-    await audit(tx, viewer.scope.cycleId, viewer.user.id, "github.saved", { teamId, before: team.githubUrl, after: url });
+    await audit(tx, team.cycleId, viewer.user.id, "github.saved", { teamId, before: team.githubUrl, after: url });
   });
 
 // Everything the topic pages of the team and its mentor show.
@@ -113,7 +114,7 @@ export async function topicPage(viewer: Viewer, teamId: string) {
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     }),
     db.upload.findFirst({ where: { teamId, topicId: null, contributionId: null, ready: true } }),
-    formState(viewer, "topic", teamId),
+    formState("topic", teamId),
     db.formExtension.findFirst({ where: { teamId, form: "topic" }, orderBy: { createdAt: "desc" } }),
   ]);
   return { team, mentor: team.requests[0].mentor.name, members: members.map((m) => m.user.name), topics, signedForm, form, extension };

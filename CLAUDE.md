@@ -36,5 +36,7 @@ Next.js, TypeScript, Prisma, PostgreSQL (Supabase), Better Auth, shadcn/ui, Tail
 - Incomplete teams (under 3 members or unlocked) need super admin approval.
 - Leftover students: admin creates teams by branch and division, or generates random teams preferring the same division and branch.
 - Mobile responsive throughout.
+- A cycle is a batch; several can be open. Never assume one active cycle per department: use the viewer's selected batch, or the team's own `cycleId`.
+- Students and mentors read earlier batches; promotion never changes old teams or marks.
 
 Other defaults are in `docs/PLAN.md`.

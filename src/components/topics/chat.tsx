@@ -1,5 +1,6 @@
 "use client";
 
+import { jsonHeaders } from "@/lib/json-headers";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useHydrated } from "@/components/use-hydrated";
 import { Button } from "@/components/ui/button";
@@ -9,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 type Message = { id: string; body: string; createdAt: string; name: string; mine: boolean };
 
 const call = (path: string, body: object) =>
-  fetch(`/api/chat/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  fetch(`/api/chat/${path}`, { method: "POST", headers: jsonHeaders(), body: JSON.stringify(body) });
 
 export function Chat({ teamId }: { teamId: string }) {
   const hydrated = useHydrated();

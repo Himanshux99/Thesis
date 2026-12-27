@@ -13,8 +13,9 @@ export const getWindow = ({ scope }: Viewer, form: Form, tx: Prisma.TransactionC
 export const listWindows = ({ scope }: Viewer) => db.formWindow.findMany({ where: { cycleId: scope.cycleId } });
 
 // Checked on every request, so the form locks at the exact time. Stopping the form overrides extensions.
-export async function formState(viewer: Viewer, form: Form, teamId: string, tx: Prisma.TransactionClient = db) {
-  const window = await getWindow(viewer, form, tx);
+export async function formState(form: Form, teamId: string, tx: Prisma.TransactionClient = db) {
+  // The team's batch, which for a mentor need not be the one on screen.
+  const window = await tx.formWindow.findFirst({ where: { form, cycle: { teams: { some: { id: teamId } } } } });
   if (!window?.open) return { state: "closed" as const, deadline: null };
   const now = new Date();
   if (!window.deadline || window.deadline > now) return { state: "open" as const, deadline: window.deadline };
@@ -53,7 +54,7 @@ export async function requestExtension(viewer: Viewer, teamId: string, form: For
   try {
     await withTeam(viewer, teamId, async (tx, team) => {
       if (team.leaderId !== viewer.user.id) throw new HttpError(403, "Only the team leader can do this");
-      if ((await formState(viewer, form, teamId, tx)).state !== "locked") {
+      if ((await formState(form, teamId, tx)).state !== "locked") {
         throw new HttpError(409, `${FORM_LABELS[form]} is not past its deadline`);
       }
       if (form === "topic") {
@@ -68,7 +69,8 @@ export async function requestExtension(viewer: Viewer, teamId: string, form: For
     if (isUniqueViolation(error)) throw new HttpError(409, "You have already asked. Wait for the admin");
     throw error;
   }
-  await notifyAdmins(viewer.scope.departmentId, `A team asked for more time: ${FORM_LABELS[form]}`, { email: true, push: true });
+  const { cycle } = await db.team.findUniqueOrThrow({ where: { id: teamId }, select: { cycle: { select: { name: true } } } });
+  await notifyAdmins(viewer.scope.departmentId, `A team in ${cycle.name} asked for more time: ${FORM_LABELS[form]}`, { email: true, push: true });
 }
 
 export const listExtensions = ({ scope }: Viewer) =>

@@ -20,7 +20,7 @@ export function Frame({
       <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b bg-background px-4 pt-3 md:sticky md:top-0 md:h-dvh md:w-60 md:shrink-0 md:flex-col md:flex-nowrap md:items-stretch md:gap-6 md:overflow-y-auto md:border-r md:border-b-0 md:py-5">
         <p className="order-1 text-base font-bold tracking-tight md:px-3">Project Hub</p>
         {nav}
-        <div className="order-2 ml-auto flex min-w-0 items-center gap-3 md:order-3 md:mt-auto md:ml-0 md:flex-col md:items-stretch md:gap-2 md:border-t md:pt-4">{account}</div>
+        <div className="order-2 ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-2 md:order-3 md:mt-auto md:ml-0 md:flex-col md:flex-nowrap md:items-stretch md:gap-2 md:border-t md:pt-4">{account}</div>
       </header>
       <main className="mx-auto flex w-full max-w-5xl min-w-0 flex-col gap-4 p-4 pb-12 md:gap-6 md:p-8">
         <div className="flex flex-col gap-1">

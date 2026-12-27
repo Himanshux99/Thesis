@@ -3,22 +3,28 @@ import { db } from "@/lib/db";
 import { withCycle } from "@/modules/allocation/store";
 import { HttpError, type Viewer } from "@/modules/auth/guard";
 import { notifyAll } from "@/modules/notifications";
+import { asOf, pastIn } from "@/modules/users/history";
 import { newCode, nextGroupIds } from "./group";
 
-// Students of this cycle who are in no team.
-export const listUnteamed = ({ scope }: Viewer, division?: string) =>
-  db.user.findMany({
+// Students of this batch who are in no team, including those since promoted out of it.
+export async function listUnteamed({ scope, readOnly }: Viewer, division?: string) {
+  const students = await db.user.findMany({
     where: {
       role: "student",
-      cycleId: scope.cycleId,
       departmentId: scope.departmentId,
       disabledAt: null,
       memberships: { none: { cycleId: scope.cycleId } },
-      ...(division && { division }),
+      // An open batch lists only those who can still be put in a team.
+      ...(readOnly ? { OR: [{ cycleId: scope.cycleId }, { past: { some: { cycleId: scope.cycleId } } }] } : { cycleId: scope.cycleId }),
     },
-    select: { id: true, name: true, email: true, division: true, rollNumber: true },
+    select: { id: true, name: true, email: true, division: true, rollNumber: true, past: pastIn(scope.cycleId) },
     orderBy: [{ division: "asc" }, { rollNumber: "asc" }, { name: "asc" }],
   });
+  return students
+    .map(asOf)
+    .filter((s) => !division || s.division === division)
+    .map(({ id, name, email, division, rollNumber }) => ({ id, name, email, division, rollNumber }));
+}
 
 // Teams the admin made, by hand or at random: all or nothing, already locked and approved.
 export async function createTeams(viewer: Viewer, groups: string[][]) {

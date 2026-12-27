@@ -18,7 +18,7 @@ export async function sendReminders(cycleId: string, now = new Date()) {
   if (cycle.allocationStartedAt) {
     for (const round of cycle.rounds.filter((r) => soon(r.deadline))) {
       const pending = await db.allocationRequest.findMany({ where: { cycleId, status: "pending", round: round.number } });
-      const text = `Round ${round.number} ends ${showTime(round.deadline)}. Answer your waiting teams`;
+      const text = `${cycle.name}: round ${round.number} ends ${showTime(round.deadline)}. Answer your waiting teams`;
       await notify([...new Set(pending.map((r) => r.mentorId))], text, options("round", round.deadline, "/mentor"));
     }
   }

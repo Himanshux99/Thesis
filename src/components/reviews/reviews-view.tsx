@@ -38,7 +38,7 @@ function Body({ data, viewer, review }: Props) {
   if (!row && (form.state === "closed" || blocker)) {
     return <p className="text-muted-foreground">{form.state === "closed" ? "Not released yet. You will get a notification when the admin opens it." : blocker}</p>;
   }
-  const canEdit = isStudent && data.team.cycle.active && form.state === "open" && !blocker && !frozen;
+  const canEdit = isStudent && !viewer.readOnly && data.team.cycle.active && form.state === "open" && !blocker && !frozen;
   const allWritten = data.members.every((m) => row?.contributions.some((c) => c.userId === m.userId));
 
   return (

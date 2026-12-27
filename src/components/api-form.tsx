@@ -4,6 +4,7 @@ import { AlertDialog } from "@base-ui/react/alert-dialog";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
+import { jsonHeaders } from "@/lib/json-headers";
 import { cn } from "@/lib/utils";
 import { toasts } from "./toaster";
 import { useHydrated } from "./use-hydrated";
@@ -52,7 +53,7 @@ export function ApiForm({
     setSending(true);
     setError("");
     try {
-      const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      const response = await fetch(url, { method: "POST", headers: jsonHeaders(), body: JSON.stringify(body) });
       if (response.ok) toasts.add({ title: done });
       else setError((await response.json().catch(() => null))?.error ?? "Something went wrong. Try again.");
       startRefresh(() => router.refresh());

@@ -4,6 +4,7 @@ import { audit } from "@/modules/allocation/store";
 import { HttpError, type Viewer } from "@/modules/auth/guard";
 import { notify, notifyTeam } from "@/modules/notifications";
 import { teamAccess, withTeam, type AccessTeam } from "@/modules/topics/access";
+import { membersAsOf, pastIn } from "@/modules/users/history";
 import { formState } from "@/modules/workflow";
 import { markingOf } from "./marking";
 
@@ -24,7 +25,7 @@ export async function blocker(tx: Tx, teamId: string, number: ReviewNumber) {
 // What must hold for a student to change anything on a review.
 export async function assertReviewOpen(tx: Tx, viewer: Viewer, teamId: string, number: ReviewNumber) {
   if (viewer.user.role !== "student") throw new HttpError(403, "You are not allowed to do this");
-  const { state } = await formState(viewer, `review${number}`, teamId, tx);
+  const { state } = await formState(`review${number}`, teamId, tx);
   if (state === "closed") throw new HttpError(409, `Review ${number} has not been released`);
   if (state === "locked") throw new HttpError(409, "The deadline has passed. Your leader can ask for an extension");
   const why = await blocker(tx, teamId, number);
@@ -55,7 +56,7 @@ export const saveEntry = (viewer: Viewer, teamId: string, number: ReviewNumber, 
   });
 
 export async function submitReview(viewer: Viewer, teamId: string, number: ReviewNumber, completion: number) {
-  const mentorId = await withTeam(viewer, teamId, async (tx, team) => {
+  const { mentorId, cycleId } = await withTeam(viewer, teamId, async (tx, team) => {
     if (team.leaderId !== viewer.user.id) throw new HttpError(403, "Only the team leader can submit");
     const review = await assertReviewOpen(tx, viewer, teamId, number);
     const members = await tx.teamMember.findMany({ where: { teamId } });
@@ -64,10 +65,11 @@ export async function submitReview(viewer: Viewer, teamId: string, number: Revie
       throw new HttpError(409, "Every member needs an entry first");
     }
     await tx.review.update({ where: { id: review!.id }, data: { status: "submitted", completion, submittedAt: new Date() } });
-    await audit(tx, viewer.scope.cycleId, viewer.user.id, "review.submitted", { teamId, number, completion });
-    return team.requests[0].mentorId;
+    await audit(tx, team.cycleId, viewer.user.id, "review.submitted", { teamId, number, completion });
+    return { mentorId: team.requests[0].mentorId, cycleId: team.cycleId };
   });
-  await notify([mentorId], `A team submitted Review ${number}`, { link: `/mentor/teams/${teamId}` });
+  const batch = await db.cycle.findUniqueOrThrow({ where: { id: cycleId }, select: { name: true } });
+  await notify([mentorId], `A team in ${batch.name} submitted Review ${number}`, { link: `/mentor/teams/${teamId}` });
 }
 
 async function submitted(tx: Tx, team: AccessTeam, number: ReviewNumber) {
@@ -87,7 +89,7 @@ export async function rejectReview(viewer: Viewer, teamId: string, number: Revie
     const review = await submitted(tx, team, number);
     if (review.status !== "submitted") throw new HttpError(409, "This review is not waiting for you");
     await tx.review.update({ where: { id: review.id }, data: { status: "rejected", reason } });
-    await audit(tx, viewer.scope.cycleId, viewer.user.id, "review.rejected", { teamId, number, reason });
+    await audit(tx, team.cycleId, viewer.user.id, "review.rejected", { teamId, number, reason });
   });
   await notifyTeam(teamId, `Review ${number} was sent back`, { link: "/student/reviews" });
 }
@@ -136,7 +138,7 @@ export async function evaluate(viewer: Viewer, teamId: string, number: ReviewNum
       where: { id: review.id },
       data: { status: "completed", completion, domain, qualityGrade, nature, completedAt: review.completedAt ?? new Date() },
     });
-    await audit(tx, viewer.scope.cycleId, viewer.user.id, "review.evaluated", {
+    await audit(tx, team.cycleId, viewer.user.id, "review.evaluated", {
       teamId,
       number,
       before: { completion: review.completion, marks: review.marks.map(({ userId, marks }) => ({ userId, marks: marks as Prisma.InputJsonValue })) },
@@ -150,7 +152,10 @@ export async function evaluate(viewer: Viewer, teamId: string, number: ReviewNum
 export async function reviewPage(viewer: Viewer, teamId: string) {
   const team = await teamAccess(viewer, teamId);
   const [members, rows, cycle, topic, domains] = await Promise.all([
-    db.teamMember.findMany({ where: { teamId }, include: { user: { select: { name: true, rollNumber: true, division: true } } } }),
+    db.teamMember.findMany({
+      where: { teamId },
+      include: { user: { select: { name: true, rollNumber: true, division: true, past: pastIn(team.cycleId) } } },
+    }),
     db.review.findMany({
       where: { teamId },
       include: { marks: true, contributions: { include: { uploads: { where: { ready: true }, orderBy: { createdAt: "asc" } } } } },
@@ -162,7 +167,7 @@ export async function reviewPage(viewer: Viewer, teamId: string) {
   const reviews = await Promise.all(
     ([1, 2] as const).map(async (number) => {
       const [form, why, extension] = await Promise.all([
-        formState(viewer, `review${number}`, teamId),
+        formState(`review${number}`, teamId),
         blocker(db, teamId, number),
         db.formExtension.findFirst({ where: { teamId, form: `review${number}` }, orderBy: { createdAt: "desc" } }),
       ]);
@@ -170,7 +175,7 @@ export async function reviewPage(viewer: Viewer, teamId: string) {
       return { number, data, categories: markingOf(cycle)[`${number}`], form, blocker: why, extension };
     }),
   );
-  return { team, members, reviews, title: topic?.title ?? "", domains: domains.map((d) => d.name), mentor: team.requests[0].mentor.name };
+  return { team, members: membersAsOf(members), reviews, title: topic?.title ?? "", domains: domains.map((d) => d.name), mentor: team.requests[0].mentor.name };
 }
 
 // The department admin's view of every mark.
@@ -182,10 +187,10 @@ export async function allMarks({ scope }: Viewer, cycleId = scope.cycleId) {
   const teams = await db.team.findMany({
     where: { departmentId, cycleId },
     include: {
-      members: { include: { user: { select: { id: true, name: true, rollNumber: true } } } },
+      members: { include: { user: { select: { id: true, name: true, rollNumber: true, division: true, past: pastIn(cycleId) } } } },
       reviews: { where: { status: "completed" }, include: { marks: true }, orderBy: { number: "asc" } },
     },
     orderBy: [{ groupId: "asc" }, { code: "asc" }],
   });
-  return { name: cycle.name, marking: markingOf(cycle), teams };
+  return { name: cycle.name, marking: markingOf(cycle), teams: teams.map((t) => ({ ...t, members: membersAsOf(t.members) })) };
 }

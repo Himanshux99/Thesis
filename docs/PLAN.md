@@ -24,7 +24,9 @@ Sources: `Project Hub — PRD & Technical Design.md` and `Decision Docs/`. Decis
 - A topic is editable while pending or sent back; a rejected one is frozen. Once one is approved, no topic changes. The mentor can still decide after the form closes.
 - Stopping the topic form overrides approved extensions. The form deadline does not apply to the signed form or GitHub link.
 - Chat polls every 4 seconds (the PRD's fallback) until Supabase Realtime keys exist.
-- Students belong to the cycle they signed up in. Starting a new cycle makes the old one read-only; mentors can still read their past teams.
+- A cycle is a batch ("Third year 2027-28"); a department can have several open. Admins and mentors switch between them.
+- Mentor capacity is per batch. Domains and divisions are shared by a department's batches.
+- Students are in one batch at a time. The admin promotes a whole batch into another, which closes the first. Students and mentors can read earlier batches but not change them.
 - After the formation deadline students cannot create, join, leave, invite or lock. The admin approves or creates teams.
 - A leader whose team was locked without domains (approved or admin-made) may still choose them once.
 - Domains and divisions are per department; minimum domains is per cycle.
@@ -166,5 +168,10 @@ R2, Queues, Redis, FCM and monitoring arrive with the milestone that first needs
   - Files: `src/modules/reviews/`, `src/modules/notifications/push.ts`
   - Checks: Review 2 opens only after Review 1 completes; push arrives.
   - Review 2 is done and tested. Push is built but never sent for real. **Open:** set the VAPID keys and try one browser.
+
+- [x] **M17. Batches**
+  - Goal: several open batches, a batch switcher, promotion, history.
+  - Files: `src/modules/auth/guard.ts`, `src/modules/workflow/cycle.ts`, `src/components/batch-switcher.tsx`.
+  - Checks: batches stay separate; promotion keeps old teams, marks and roll numbers; a closed batch cannot be written.
 
 v2.0 (exports, old data import, dashboards) is not scheduled.

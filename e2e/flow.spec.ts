@@ -53,7 +53,11 @@ test("invite before sign-up, rank, start, reject, accept, and a manual match", a
   await yes(leader);
   await leader.getByRole("button", { name: m1.name }).click();
   await leader.getByRole("button", { name: m2.name }).click();
-  await leader.getByRole("button", { name: "Save ranking" }).click();
+  const [saved] = await Promise.all([
+    leader.waitForResponse((r) => r.url().endsWith("/api/teams/preferences")),
+    leader.getByRole("button", { name: "Save ranking" }).click(),
+  ]);
+  expect(saved.status()).toBe(200);
   await leader.reload();
   await expect(leader.getByRole("button", { name: m2.name })).toHaveAttribute("aria-pressed", "true");
   await fitsScreen(leader);

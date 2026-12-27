@@ -7,4 +7,4 @@ export const POST = (request: Request) =>
   handle(request, ["student", "mentor"], z.strictObject({ teamId: id, body: z.string().trim().min(1).max(2000) }), async (viewer, message) => {
     await sendMessage(viewer, message.teamId, message.body);
     return { status: 201 };
-  });
+  }, { onTeam: true });

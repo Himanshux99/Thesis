@@ -12,4 +12,4 @@ export const POST = (request: Request, { params }: { params: Promise<{ id: strin
   handle(request, "mentor", schema, async (viewer, { decision, version, feedback }) => {
     await decideTopic(viewer, (await params).id, decision, version, feedback || undefined);
     return {};
-  });
+  }, { onTeam: true });

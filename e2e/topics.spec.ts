@@ -66,6 +66,7 @@ test("start the form, submit, ask for changes, chat, approve, upload the signed 
   await fitsScreen(guide);
 
   await lead.reload();
+  await expect(lead.getByLabel("Signed approval form")).toBeEnabled(); // not before the page has hydrated
   await lead.getByLabel("Signed approval form").setInputFiles({ name: "signed.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF") });
   await expect(lead.getByRole("link", { name: "signed.pdf" })).toBeVisible();
   await lead.getByLabel("GitHub repository").fill("https://github.com/acme/chatbot");

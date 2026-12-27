@@ -7,4 +7,4 @@ export const POST = (request: Request) =>
   handle(request, "mentor", z.strictObject({ ...review, reason: z.string().trim().min(3).max(2000) }), async (viewer, body) => {
     await rejectReview(viewer, body.teamId, body.number, body.reason);
     return {};
-  });
+  }, { onTeam: true });

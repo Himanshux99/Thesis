@@ -5,14 +5,45 @@ import { close } from "@/modules/allocation/engine";
 import { createUser } from "@/modules/auth/create-user";
 import { HttpError, isUniqueViolation, type Viewer } from "@/modules/auth/guard";
 import { announce } from "@/modules/notifications/allocation";
+import { asOf, pastIn } from "./history";
 import { isMentor } from "./roles";
 
-export const listUsers = ({ scope }: Viewer) =>
-  db.user.findMany({
-    where: { departmentId: scope.departmentId, OR: [{ role: { not: "student" } }, { cycleId: scope.cycleId }] },
-    select: { id: true, name: true, email: true, role: true, isMentor: true, disabledAt: true, rollNumber: true, division: true, expertise: { select: { id: true, name: true } } },
+export async function listUsers({ scope }: Viewer) {
+  const { departmentId, cycleId } = scope;
+  const users = await db.user.findMany({
+    where: { departmentId, OR: [{ role: { not: "student" } }, { cycleId }, { past: { some: { cycleId } } }] },
+    select: { id: true, name: true, email: true, role: true, isMentor: true, disabledAt: true, rollNumber: true, division: true, cycleId: true, past: pastIn(cycleId), expertise: { select: { id: true, name: true } } },
     orderBy: [{ role: "asc" }, { name: "asc" }],
   });
+  return users.map(asOf);
+}
+
+// A student's division and roll number in their current batch.
+export async function saveDetails({ user, scope }: Viewer, userId: string, data: { division: string; rollNumber: string }) {
+  const { departmentId } = scope;
+  const division = data.division.toUpperCase();
+  if (!(await db.division.count({ where: { departmentId, name: division } }))) throw new HttpError(400, "Choose a division from the list");
+  try {
+    const { count } = await db.user.updateMany({
+      where: { id: userId, departmentId, role: "student" },
+      data: { division, rollNumber: data.rollNumber.toUpperCase() },
+    });
+    if (!count) throw new HttpError(404, "Student not found");
+    await audit(db, scope.cycleId, user.id, "user.details", { userId, division, rollNumber: data.rollNumber.toUpperCase() });
+  } catch (error) {
+    if (isUniqueViolation(error)) throw new HttpError(409, "That roll number is already used in this batch");
+    throw error;
+  }
+}
+
+// Students fix their own only after a promotion; before that it is what they signed up with.
+export async function saveOwnDetails(viewer: Viewer, data: { division: string; rollNumber: string }) {
+  const userId = viewer.user.id;
+  if (!(await db.pastEnrollment.count({ where: { userId } }))) throw new HttpError(409, "Ask the admin to change these");
+  await saveDetails(viewer, userId, data);
+}
+
+const openCycles = (departmentId: string) => db.cycle.findMany({ where: { departmentId, active: true }, select: { id: true } });
 
 async function findUser({ scope }: Viewer, id: string) {
   const user = await db.user.findFirst({ where: { id, departmentId: scope.departmentId } });
@@ -39,17 +70,19 @@ export async function setDisabled(viewer: Viewer, userId: string, disabled: bool
   await audit(db, scope.cycleId, user.id, disabled ? "user.disabled" : "user.enabled", { userId });
   // Teams waiting on this mentor move to their next choice now, not at the deadline.
   if (!disabled || !isMentor(target)) return;
-  const moved = await withCycle(scope.cycleId, async (tx, cycle) => {
-    if (!cycle.allocationStartedAt) return [];
-    const state = await loadState(tx, cycle);
-    const before = statuses(state);
-    const now = new Date();
-    for (const request of state.requests.filter((r) => r.mentorId === userId && r.status === "pending")) {
-      close(state, request, "rejected", now);
-    }
-    return saveState(tx, scope, state, before, user.id);
-  });
-  await announce(moved);
+  for (const { id: cycleId } of await openCycles(scope.departmentId)) {
+    const moved = await withCycle(cycleId, async (tx, cycle) => {
+      if (!cycle.allocationStartedAt) return [];
+      const state = await loadState(tx, cycle);
+      const before = statuses(state);
+      const now = new Date();
+      for (const request of state.requests.filter((r) => r.mentorId === userId && r.status === "pending")) {
+        close(state, request, "rejected", now);
+      }
+      return saveState(tx, { ...scope, cycleId }, state, before, user.id);
+    });
+    await announce(moved);
+  }
 }
 
 export async function resetPassword(viewer: Viewer, userId: string, password: string) {
@@ -78,10 +111,10 @@ export async function setAlsoMentor(viewer: Viewer, userId: string, value: boole
   const target = await findUser(viewer, userId);
   if (target.role !== "super_admin") throw new HttpError(409, "Only admins can be given mentoring as well");
   if (!value) {
-    const { cycleId } = viewer.scope;
+    const cycleId = { in: (await openCycles(viewer.scope.departmentId)).map((c) => c.id) };
     const published = await db.cycleMentor.count({ where: { cycleId, mentorId: userId } });
     const teams = await db.allocationRequest.count({ where: { cycleId, mentorId: userId, status: { in: ["pending", "accepted"] } } });
-    if (published || teams) throw new HttpError(409, "This admin is published or has teams in this cycle");
+    if (published || teams) throw new HttpError(409, "This admin is published or has teams in an open batch");
   }
   await db.user.update({ where: { id: userId }, data: { isMentor: value } });
   await audit(db, viewer.scope.cycleId, viewer.user.id, "user.alsoMentor", { userId, value });

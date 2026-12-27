@@ -10,7 +10,7 @@ test("set up a cycle, add a mentor, join by link, make teams, then two reviews w
   const [mentor] = w.mentors;
 
   const office = await logIn(browser, admin.email);
-  await office.getByRole("link", { name: "Cycle", exact: true }).click();
+  await office.getByRole("link", { name: "Batches", exact: true }).click();
   await office.getByLabel("New domain").fill("Web");
   await office.getByRole("button", { name: "Add domain" }).click();
   await expect(office.getByTestId("list-domain").getByText("Web", { exact: true })).toBeVisible();

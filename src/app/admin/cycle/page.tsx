@@ -1,9 +1,9 @@
-import Link from "next/link";
 import { ApiForm } from "@/components/api-form";
 import { Panel, Status } from "@/components/blocks";
 import { Shell } from "@/components/shell";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { getCycle } from "@/modules/allocation";
 import type { Viewer } from "@/modules/auth/guard";
@@ -14,47 +14,69 @@ import { listCycles, listDivisions, listDomains } from "@/modules/workflow/cycle
 export default async function CyclePage() {
   const viewer = await pageViewer("super_admin");
   const cycles = await listCycles(viewer);
+  const open = cycles.filter((c) => c.active);
+  const pick = (name: string, label: string, options: typeof cycles) => (
+    <>
+      <Label htmlFor={name}>{label}</Label>
+      <NativeSelect id={name} name={name} required defaultValue="">
+        <NativeSelectOption value="" disabled>
+          Choose a batch
+        </NativeSelectOption>
+        {options.map((c) => (
+          <NativeSelectOption key={c.id} value={c.id}>
+            {c.name}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
+    </>
+  );
   return (
-    <Shell viewer={viewer} title="Cycle">
-      <Panel title="Project cycles">
-          {!cycles.length && <p className="text-muted-foreground">No cycle yet. Start the first one below; students can sign up once it exists.</p>}
-          <ul className="flex flex-col divide-y empty:hidden">
-            {cycles.map((c) => (
-              <li key={c.id} className="flex flex-wrap items-center justify-between gap-2">
-                <span className="min-w-0 py-2 font-medium break-words">
-                  {c.name} {c.active && <Status tone="done">Current</Status>}
-                </span>
-                {!c.active && (
-                  <>
-                    <Link href={`/admin/marks?cycle=${c.id}`} className="ml-auto py-2 underline underline-offset-4">
-                      Marks
-                    </Link>
-                    <ApiForm
-                      url="/api/admin/cycles"
-                      label="Make current"
-                      variant="outline"
-                      compact
-                      done="Current cycle changed"
-                      confirm={`Make ${c.name} current? The current cycle becomes read-only.`}
-                    >
-                      <input type="hidden" name="activate" value={c.id} />
-                    </ApiForm>
-                  </>
-                )}
-              </li>
-            ))}
-          </ul>
-          <ApiForm
-            key={cycles.length}
-            url="/api/admin/cycles"
-            label="Start a new cycle"
-            done="New cycle started"
-            confirm="Start a new cycle? Current student accounts stay in this one and become read-only. Only new sign-ups join the new cycle."
-          >
-            <Label htmlFor="name">New cycle name</Label>
-            <Input id="name" name="name" placeholder="2027-28" required maxLength={40} />
-          </ApiForm>
+    <Shell viewer={viewer} title="Batches">
+      <Panel title="Batches">
+        {!cycles.length && <p className="text-muted-foreground">No batch yet. Add the first one below; students can sign up once it exists.</p>}
+        <ul className="flex flex-col divide-y empty:hidden">
+          {cycles.map((c) => (
+            <li key={c.id} data-testid={`batch-${c.name}`} className="flex flex-wrap items-center justify-between gap-2 py-2">
+              <span className="min-w-0 font-medium break-words">
+                {c.name} <Status tone={c.active ? "done" : "neutral"}>{c.active ? "Open" : "Closed"}</Status>
+              </span>
+              <ApiForm
+                key={String(c.active)}
+                url="/api/admin/cycles"
+                label={c.active ? "Close" : "Reopen"}
+                variant="outline"
+                compact
+                done={c.active ? "Batch closed" : "Batch reopened"}
+                confirm={c.active ? `Close ${c.name}? Everyone can still read it, but nobody can change it.` : `Reopen ${c.name}?`}
+              >
+                <input type="hidden" name={c.active ? "close" : "reopen"} value={c.id} />
+              </ApiForm>
+            </li>
+          ))}
+        </ul>
+        <ApiForm key={cycles.length} url="/api/admin/cycles" label="Add batch" done="Batch added">
+          <Label htmlFor="name">New batch name</Label>
+          <Input id="name" name="name" placeholder="Third year 2027-28" required maxLength={40} />
+        </ApiForm>
       </Panel>
+      {cycles.length > 1 && open.length > 0 && (
+        <Panel title="Promote students">
+          <p className="text-muted-foreground">
+            Moves every student of one batch into another, with the same login, and closes the first. Old teams, topics and marks are kept. They form new
+            teams in the new batch.
+          </p>
+          <ApiForm
+            key={cycles.map((c) => c.id + c.active).join()}
+            url="/api/admin/cycles"
+            label="Promote"
+            done="Students promoted"
+            confirm="Promote these students? The batch they leave is closed."
+          >
+            {pick("from", "Promote everyone from", cycles)}
+            {pick("to", "Into", open)}
+          </ApiForm>
+        </Panel>
+      )}
       {viewer.scope.cycleId && <Settings viewer={viewer} />}
     </Shell>
   );

@@ -26,7 +26,7 @@ export type AccessTeam = Awaited<ReturnType<typeof teamAccess>>;
 
 // Runs one change on a team at a time, so limits and "one approved topic" hold under concurrent requests.
 export function assertCurrent(team: AccessTeam) {
-  if (!team.cycle.active) throw new HttpError(409, "This project cycle has ended");
+  if (!team.cycle.active) throw new HttpError(409, "This batch is closed");
 }
 
 export const withTeam = <T>(viewer: Viewer, teamId: string, run: (tx: Prisma.TransactionClient, team: AccessTeam) => Promise<T>) =>

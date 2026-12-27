@@ -4,6 +4,7 @@ import { ApiForm } from "@/components/api-form";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { CHECK_ROW, Empty, Initials, Panel, Status } from "@/components/blocks";
 import { CopyButton } from "@/components/copy-button";
+import { DetailsFields } from "@/components/details-fields";
 import { Shell } from "@/components/shell";
 import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,7 +15,7 @@ import { advanceExpired, getCycle, listMentors, rankingClosed } from "@/modules/
 import type { Viewer } from "@/modules/auth/guard";
 import { pageViewer } from "@/modules/auth/page-viewer";
 import { findTeam, formationClosed, listInvites, needsApproval } from "@/modules/teams";
-import { listDomains } from "@/modules/workflow/cycle";
+import { listDivisions, listDomains } from "@/modules/workflow/cycle";
 import { InviteSearch } from "./invite-search";
 import { MentorPicker } from "./mentor-picker";
 
@@ -31,6 +32,8 @@ export default async function StudentPage() {
       {!team?.lockedAt && !closed && (
         <AutoRefresh poll={!team || (team.leaderId === viewer.user.id && team.invites.length > 0 && team.members.length < 4)} />
       )}
+      {/* More than one batch means they were promoted, so these may have changed. */}
+      {viewer.batches.length > 1 && !viewer.readOnly && <Details viewer={viewer} />}
       <Progress
         done={[!!team, !!team?.lockedAt, !!accepted || !!team?.preferences.length, !!accepted]}
         deadlines={[
@@ -57,9 +60,9 @@ export default async function StudentPage() {
             <LockTeam team={team} domainsNeeded={domains.length ? Math.max(1, cycle.minDomains) : 0} />
           )}
         </div>
-      ) : closed ? (
+      ) : closed || viewer.readOnly ? (
         <Empty icon={UsersRoundIcon} title="You are not in a team">
-          The admin will place you in a team.
+          {viewer.readOnly ? "You had no team in this batch." : "The admin will place you in a team."}
         </Empty>
       ) : (
         <div className="grid items-start gap-4 md:gap-6 lg:grid-cols-2">
@@ -77,6 +80,20 @@ export default async function StudentPage() {
         </div>
       )}
     </Shell>
+  );
+}
+
+async function Details({ viewer }: { viewer: Viewer }) {
+  const { division, rollNumber } = viewer.user;
+  return (
+    <details>
+      <summary className="cursor-pointer py-2 font-medium">
+        Your division and roll number: {division} {rollNumber}
+      </summary>
+      <ApiForm key={`${division} ${rollNumber}`} url="/api/student/details" label="Save details" done="Details saved" className="max-w-sm">
+        <DetailsFields id="own" divisions={await listDivisions(viewer)} division={division} rollNumber={rollNumber} />
+      </ApiForm>
+    </details>
   );
 }
 

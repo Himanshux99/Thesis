@@ -14,8 +14,9 @@ export default async function MentorTeamPage({ params }: { params: Promise<{ id:
     if (error instanceof HttpError) notFound();
     throw error;
   });
+  // The banner follows this team's batch, which need not be the selected one.
   return (
-    <Shell viewer={viewer} title={`Team ${data.team.groupId ?? data.team.code}`} back={{ href: "/mentor", label: "Back to teams" }}>
+    <Shell viewer={{ ...viewer, readOnly: !data.team.cycle.active }} title={`Team ${data.team.groupId ?? data.team.code}`} back={{ href: "/mentor", label: "Back to teams" }}>
       <ReviewsView data={reviews} viewer={viewer} />
       <TopicsView data={data} viewer={viewer} />
     </Shell>

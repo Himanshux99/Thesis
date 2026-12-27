@@ -1,5 +1,6 @@
 "use client";
 
+import { jsonHeaders } from "@/lib/json-headers";
 import { LoaderCircleIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -9,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { FILE_TYPES, MAX_BYTES } from "@/modules/files/rules";
 
 async function post(url: string, body: object) {
-  const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const response = await fetch(url, { method: "POST", headers: jsonHeaders(), body: JSON.stringify(body) });
   const data = await response.json().catch(() => null);
   if (!response.ok) throw new Error(data?.error ?? "Something went wrong");
   return data;

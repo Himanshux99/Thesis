@@ -1,10 +1,13 @@
 import { z } from "zod";
 import { handle } from "@/modules/auth/guard";
-import { activateCycle, createCycle } from "@/modules/workflow/cycle";
+import { createCycle, promote, setCycleActive } from "@/modules/workflow/cycle";
 
+const id = z.string().min(1).max(100);
 const schema = z.union([
   z.strictObject({ name: z.string().trim().min(1).max(40) }),
-  z.strictObject({ activate: z.string().min(1).max(100) }),
+  z.strictObject({ close: id }),
+  z.strictObject({ reopen: id }),
+  z.strictObject({ from: id, to: id }),
 ]);
 
 export const POST = (request: Request) =>
@@ -13,12 +16,14 @@ export const POST = (request: Request) =>
     "super_admin",
     schema,
     async (viewer, body) => {
-      if ("activate" in body) {
-        await activateCycle(viewer, body.activate);
-        return {};
+      if ("name" in body) {
+        await createCycle(viewer, body.name);
+        return { status: 201 };
       }
-      await createCycle(viewer, body.name);
-      return { status: 201 };
+      if ("from" in body) await promote(viewer, body.from, body.to);
+      else await setCycleActive(viewer, "close" in body ? body.close : body.reopen, "reopen" in body);
+      return {};
     },
-    { noCycle: true },
+    // These must work while a closed batch is on screen.
+    { noCycle: true, reads: true },
   );

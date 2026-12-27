@@ -1,19 +1,14 @@
 import { ClipboardListIcon } from "lucide-react";
-import { notFound, redirect } from "next/navigation";
+import { redirect } from "next/navigation";
 import { Shell } from "@/components/shell";
 import { Empty, Panel } from "@/components/blocks";
-import { HttpError } from "@/modules/auth/guard";
 import { pageViewer } from "@/modules/auth/page-viewer";
 import { allMarks } from "@/modules/reviews";
 
-export default async function MarksPage({ searchParams }: { searchParams: Promise<{ cycle?: string }> }) {
+export default async function MarksPage() {
   const viewer = await pageViewer("super_admin");
   if (!viewer.scope.cycleId) redirect("/admin/cycle");
-  const found = await allMarks(viewer, (await searchParams).cycle).catch((error) => {
-    if (error instanceof HttpError) notFound();
-    throw error;
-  });
-  const { name, marking, teams } = found;
+  const { name, marking, teams } = await allMarks(viewer);
   const marked = teams.filter((t) => t.reviews.length);
   return (
     <Shell viewer={viewer} title={`Marks, ${name}`}>

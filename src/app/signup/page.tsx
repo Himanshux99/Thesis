@@ -11,9 +11,17 @@ export default async function SignupPage({ searchParams }: { searchParams: Promi
   // Departments without a cycle cannot do anything yet.
   const departments = await db.department.findMany({
     where: { cycles: { some: { active: true } } },
-    select: { id: true, code: true, divisions: { select: { name: true }, orderBy: { name: "asc" } } },
+    select: {
+      id: true,
+      code: true,
+      divisions: { select: { name: true }, orderBy: { name: "asc" } },
+      cycles: { where: { active: true }, select: { id: true, name: true }, orderBy: { name: "asc" } },
+    },
     orderBy: { code: "asc" },
   });
+  const join = /^\/join\/([A-Z0-9]{1,20})$/.exec(next)?.[1];
+  // Someone signing up from a join link lands in that team's batch.
+  const team = join ? await db.team.findUnique({ where: { code: join }, select: { departmentId: true, cycleId: true } }) : null;
   return (
     <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-6 p-4 py-8">
       <header className="flex flex-col gap-1">
@@ -22,11 +30,11 @@ export default async function SignupPage({ searchParams }: { searchParams: Promi
       </header>
       {!departments.length && (
         <Empty icon={CalendarOffIcon} title="Sign-up is not open yet">
-          No department has started a project cycle. Check back after your coordinator announces it.
+          No department has opened a batch. Check back after your coordinator announces it.
         </Empty>
       )}
       <div className="rounded-xl bg-card p-5 ring-1 ring-foreground/10">
-        <SignupForm departments={departments} next={/^\/join\/[A-Z0-9]{1,20}$/.test(next) ? next : "/"} />
+        <SignupForm departments={departments} next={join ? next : "/"} preset={team} />
       </div>
       <p className="text-center text-sm text-muted-foreground">
         Already have an account?{" "}

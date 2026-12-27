@@ -2,6 +2,7 @@ import { SearchXIcon } from "lucide-react";
 import { redirect } from "next/navigation";
 import { ApiForm } from "@/components/api-form";
 import { CHECK_ROW, Empty, Initials, Panel, Status } from "@/components/blocks";
+import { DetailsFields } from "@/components/details-fields";
 import { Shell } from "@/components/shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { pageViewer } from "@/modules/auth/page-viewer";
 import { listUsers } from "@/modules/users/admin";
 import { isMentor } from "@/modules/users/roles";
-import { listDomains } from "@/modules/workflow/cycle";
+import { listDivisions, listDomains } from "@/modules/workflow/cycle";
 
 const roleText = { student: "Student", mentor: "Mentor", super_admin: "Admin" };
 
@@ -17,7 +18,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
   const viewer = await pageViewer("super_admin");
   if (!viewer.scope.cycleId) redirect("/admin/cycle");
   const q = (await searchParams).q?.trim() ?? "";
-  const [users, domains] = await Promise.all([listUsers(viewer), listDomains(viewer)]);
+  const [users, domains, divisions] = await Promise.all([listUsers(viewer), listDomains(viewer), listDivisions(viewer)]);
   const needle = q.toLowerCase();
   const shown = users.filter((u) => `${u.name} ${u.email} ${u.rollNumber ?? ""} ${roleText[u.role]}`.toLowerCase().includes(needle));
   return (
@@ -78,6 +79,18 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                         <Label htmlFor={`password-${user.id}`}>New password for {user.name}</Label>
                         <Input id={`password-${user.id}`} name="password" required minLength={8} maxLength={128} autoComplete="off" />
                       </ApiForm>
+                      {user.role === "student" && user.cycleId === viewer.scope.cycleId && (
+                        <ApiForm
+                          key={`${user.division} ${user.rollNumber}`}
+                          url={`/api/admin/users/${user.id}`}
+                          label="Save details"
+                          variant="outline"
+                          done="Details saved"
+                        >
+                          <input type="hidden" name="action" value="details" />
+                          <DetailsFields id={user.id} divisions={divisions} division={user.division} rollNumber={user.rollNumber} />
+                        </ApiForm>
+                      )}
                       {isMentor(user) && domains.length > 0 && (
                         <ApiForm
                           key={user.expertise.map((d) => d.id).join()}

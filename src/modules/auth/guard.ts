@@ -14,25 +14,44 @@ export class HttpError extends Error {
   }
 }
 
-// Who is asking, and the department and cycle everything they touch must belong to.
+// The batches (cycles) a person may open. Staff see their department's; students their own, now and before.
+async function batchesFor({ id, role, cycleId, departmentId }: { id: string; role: Role; cycleId?: string | null; departmentId: string }) {
+  const list = (where: Prisma.CycleWhereInput) =>
+    db.cycle.findMany({ where, select: { id: true, name: true, active: true }, orderBy: [{ active: "desc" }, { name: "asc" }] });
+  if (role === "student") return list({ OR: [{ id: cycleId ?? "" }, { past: { some: { userId: id } } }] });
+  if (role === "super_admin") return list({ departmentId });
+  const mine = await list({
+    departmentId,
+    OR: [
+      { mentors: { some: { mentorId: id } } },
+      { teams: { some: { requests: { some: { mentorId: id, status: { in: ["pending", "accepted"] } } } } } },
+    ],
+  });
+  return mine.length ? mine : list({ departmentId, active: true });
+}
+
+// Who is asking, and the department and batch everything they touch must belong to.
 export async function getViewer(headers: Headers) {
   const session = await auth.api.getSession({ headers });
   if (!session) throw new HttpError(401, "Please log in");
-  // Students stay in the cycle they signed up in; staff work in the department's active one.
-  // Both come from the session, so the two queries can run together.
-  const { id, cycleId, departmentId } = session.user;
-  const [user, cycle] = await Promise.all([
+  const { id, role, cycleId, departmentId } = session.user;
+  const [user, batches] = await Promise.all([
     db.user.findUniqueOrThrow({ where: { id } }),
-    db.cycle.findFirst({ where: cycleId ? { id: cycleId } : { departmentId: departmentId!, active: true } }),
+    batchesFor({ id, role: role as Role, cycleId, departmentId: departmentId! }),
   ]);
   if (user.disabledAt) throw new HttpError(401, "This account is disabled");
+  // The switcher's cookie only picks among batches this person may see.
+  const chosen = headers.get("cookie")?.match(/(?:^|;\s*)batch=([^;]+)/)?.[1];
+  const current = user.role === "student" ? batches.find((b) => b.id === user.cycleId) : batches[0];
+  const cycle = batches.find((b) => b.id === chosen) ?? current;
   // An admin of a new department gets in without one, to create it.
-  if (!cycle && user.role !== "super_admin") throw new HttpError(409, "Your department has no active project cycle");
+  if (!cycle && user.role !== "super_admin") throw new HttpError(409, "Your department has no open batch");
   return {
     user,
+    batches,
     scope: { cycleId: cycle?.id ?? "", departmentId: user.departmentId },
-    // A past cycle can be read but not changed.
-    readOnly: !!cycle && !cycle.active,
+    // A closed batch, or a student's earlier one, can be read but not changed.
+    readOnly: !!cycle && (!cycle.active || (user.role === "student" && cycle.id !== user.cycleId)),
   };
 }
 
@@ -50,14 +69,19 @@ export async function handle<T>(
   role: Role | Role[],
   schema: z.ZodType<T>,
   run: (viewer: Viewer, body: T) => Promise<{ status?: number; data?: object }>,
-  // `reads`: changes nothing, so a past cycle allows it. `noCycle`: works before the first cycle exists.
-  options: { reads?: boolean; noCycle?: boolean } = {},
+  // `reads`: allowed while viewing a closed batch. `noCycle`: works before the first batch exists.
+  // `onTeam`: acts on one team, whose own batch decides for staff (`assertCurrent`), not the one on screen.
+  options: { reads?: boolean; noCycle?: boolean; onTeam?: boolean } = {},
 ) {
   try {
     const viewer = await getViewer(request.headers);
     if (![role].flat().some((r) => hasRole(viewer.user, r))) throw new HttpError(403, "You are not allowed to do this");
-    if (viewer.readOnly && !options.reads) throw new HttpError(409, "This project cycle has ended");
-    if (!viewer.scope.cycleId && !options.noCycle) throw new HttpError(409, "Create a project cycle first");
+    // A page drawn for one batch must not write into another picked since, say in a second tab.
+    const drawn = request.headers.get("x-batch");
+    if (drawn && drawn !== viewer.scope.cycleId) throw new HttpError(409, "You switched batches. Reload the page");
+    const teamDecides = options.onTeam && viewer.user.role !== "student";
+    if (viewer.readOnly && !options.reads && !teamDecides) throw new HttpError(409, "This batch is closed");
+    if (!viewer.scope.cycleId && !options.noCycle) throw new HttpError(409, "Create a batch first");
     const { status = 200, data = {} } = await run(viewer, await readBody(request, schema));
     return Response.json(data, { status });
   } catch (error) {

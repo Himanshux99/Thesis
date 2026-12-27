@@ -1,6 +1,8 @@
 import { LockIcon } from "lucide-react";
+import { Fragment } from "react";
 import { hasRole, type Viewer } from "@/modules/auth/guard";
 import { unreadCount } from "@/modules/notifications";
+import { BatchSwitcher } from "./batch-switcher";
 import { Frame } from "./frame";
 import { LogOut } from "./log-out";
 import { Nav } from "./nav";
@@ -8,7 +10,7 @@ import { Nav } from "./nav";
 const ADMIN_LINKS = [
   ["/admin", "Teams"],
   ["/admin/timeline", "Forms & timeline"],
-  ["/admin/cycle", "Cycle"],
+  ["/admin/cycle", "Batches"],
   ["/admin/users", "Users"],
   ["/admin/students", "Unteamed"],
   ["/admin/marks", "Marks"],
@@ -40,18 +42,21 @@ export function Shell({
       nav={<Nav links={[...links, ["/notifications", "Notifications"]]} unread={unread} />}
       account={
         <>
+          {viewer.batches.length > 1 && <BatchSwitcher batches={viewer.batches} value={viewer.scope.cycleId} />}
           <p className="max-w-32 truncate text-sm font-medium md:max-w-none md:px-1">{user.name}</p>
           <LogOut />
         </>
       }
     >
+      <span hidden data-batch={viewer.scope.cycleId} />
       {viewer.readOnly && (
         <p className="flex items-center gap-2 rounded-lg bg-warning/10 px-4 py-3 text-sm font-medium text-warning">
           <LockIcon className="size-4 shrink-0" aria-hidden="true" />
-          This project cycle has ended. You can read it but not change it.
+          This batch is closed to you. You can read it but not change it.
         </p>
       )}
-      {children}
+      {/* Remounted per batch, so no form keeps what was typed for another. */}
+      <Fragment key={viewer.scope.cycleId}>{children}</Fragment>
     </Frame>
   );
 }

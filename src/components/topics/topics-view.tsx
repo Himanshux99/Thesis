@@ -37,7 +37,7 @@ export function TopicsView({ data, viewer }: { data: Data; viewer: Viewer }) {
   const isStudent = viewer.user.role === "student";
   const isLeader = team.leaderId === viewer.user.id;
   const approved = topics.find((t) => t.status === "approved");
-  const canEdit = isStudent && team.cycle.active && form.state === "open" && !approved;
+  const canEdit = isStudent && !viewer.readOnly && team.cycle.active && form.state === "open" && !approved;
 
   return (
     <div className="grid items-start gap-4 md:gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">

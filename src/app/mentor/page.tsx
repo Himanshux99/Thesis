@@ -6,12 +6,12 @@ import { Shell } from "@/components/shell";
 import { buttonVariants } from "@/components/ui/button";
 import { showTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
-import { advanceExpired, getCycle, listPastTeams, listRequests } from "@/modules/allocation";
+import { advanceExpired, getCycle, listRequests } from "@/modules/allocation";
 import { pageViewer } from "@/modules/auth/page-viewer";
 
 export default async function MentorPage() {
   const viewer = await pageViewer("mentor");
-  const [, past] = await Promise.all([advanceExpired(viewer.scope), listPastTeams(viewer)]);
+  await advanceExpired(viewer.scope);
   const [cycle, all] = await Promise.all([getCycle(viewer), listRequests(viewer)]);
   const requests = all.filter((r) => r.status === "accepted" || cycle.allocationStartedAt);
   const taken = requests.filter((r) => r.status === "accepted").length;
@@ -79,20 +79,6 @@ export default async function MentorPage() {
           </Panel>
         ))}
       </div>
-      {past.length > 0 && (
-        <details>
-          <summary className="cursor-pointer py-2 font-medium">Teams from earlier cycles</summary>
-          <ul>
-            {past.map(({ teamId, team }) => (
-              <li key={teamId}>
-                <Link href={`/mentor/teams/${teamId}`} className="block py-2 underline underline-offset-4">
-                  {team.groupId ?? team.code}, {team.cycle.name}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
     </Shell>
   );
 }

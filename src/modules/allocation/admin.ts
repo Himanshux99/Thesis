@@ -5,6 +5,7 @@ import { announce } from "@/modules/notifications/allocation";
 import { notifyTeam } from "@/modules/notifications";
 import { needsApproval } from "@/modules/teams";
 import { nextGroupId } from "@/modules/teams/group";
+import { membersAsOf, pastIn } from "@/modules/users/history";
 import { mentorWhere } from "@/modules/users/roles";
 import { askNext, settle } from "./engine";
 import { advanceExpired, audit, loadState, saveState, statuses, withCycle } from "./store";
@@ -130,7 +131,7 @@ export async function adminOverview({ scope }: Viewer) {
   const teamRows = db.team.findMany({
     where: scope,
     include: {
-      members: { include: { user: { select: { id: true, name: true, rollNumber: true } } } },
+      members: { include: { user: { select: { id: true, name: true, rollNumber: true, division: true, past: pastIn(scope.cycleId) } } } },
       requests: { include: { mentor: { select: { name: true } } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
       preferences: { select: { rank: true } },
     },
@@ -148,7 +149,7 @@ export async function adminOverview({ scope }: Viewer) {
   });
   const [teams, mentors] = await Promise.all([teamRows, mentorRows]);
   return {
-    teams,
+    teams: teams.map((t) => ({ ...t, members: membersAsOf(t.members) })),
     mentors: mentors.map((m) => ({ id: m.id, name: m.name, published: m.published.length > 0, taken: m.requests.length })),
   };
 }

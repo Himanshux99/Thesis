@@ -1,5 +1,6 @@
 "use client";
 
+import { jsonHeaders } from "@/lib/json-headers";
 import { useEffect, useState } from "react";
 import { ApiForm } from "@/components/api-form";
 import { useHydrated } from "@/components/use-hydrated";
@@ -30,7 +31,7 @@ export function InviteSearch({ invited }: { invited: string[] }) {
       try {
         const response = await fetch("/api/teams/search", {
           method: "POST",
-          headers: { "content-type": "application/json" },
+          headers: jsonHeaders(),
           body: JSON.stringify({ query: wanted }),
           signal: controller.signal,
         });

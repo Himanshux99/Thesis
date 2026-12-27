@@ -96,7 +96,7 @@ export async function finishUpload(viewer: Viewer, id: string) {
       await tx.topic.update({ where: { id: topicId }, data: changed });
       await record(tx, viewer, topicId, "file_added", { name });
     } else if (signedForm) {
-      await audit(tx, viewer.scope.cycleId, viewer.user.id, "signedForm.uploaded", { teamId, name, replaced: old?.name ?? null });
+      await audit(tx, team.cycleId, viewer.user.id, "signedForm.uploaded", { teamId, name, replaced: old?.name ?? null });
     }
     return old;
   });

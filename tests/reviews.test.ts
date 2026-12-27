@@ -130,11 +130,12 @@ describe("reviews", () => {
     expect(await db.upload.count({ where: { teamId, topicId: null, contributionId: null } })).toBe(1);
   });
 
-  it("after a new cycle the mentor can still read, and nobody can write", async () => {
+  it("after the batch closes the mentor can still read, and nobody can write", async () => {
     expect((await call(sendChat, mentor, { teamId, body: "Well done" })).status).toBe(201);
-    expect((await call(newCycle, admin, { name: "2027-28" })).status).toBe(201);
+    const { cycleId } = await db.team.findUniqueOrThrow({ where: { id: teamId } });
+    expect((await call(newCycle, admin, { close: cycleId })).status).toBe(200);
     expect((await reviewPage(await viewerOf(mentor), teamId)).reviews).toHaveLength(2);
-    expect((await call(sendChat, mentor, { teamId, body: "late" })).body.error).toBe("This project cycle has ended");
-    expect((await call(sendChat, leader, { teamId, body: "late" })).body.error).toBe("This project cycle has ended");
+    expect((await call(sendChat, mentor, { teamId, body: "late" })).body.error).toBe("This batch is closed");
+    expect((await call(sendChat, leader, { teamId, body: "late" })).body.error).toBe("This batch is closed");
   });
 });

@@ -75,12 +75,13 @@ export const statuses = (state: State) => new Map(state.requests.map((r) => [r.i
 // Applies missed deadlines. Run before reading or changing allocations, in its own transaction.
 export async function advanceExpired(scope: { cycleId: string; departmentId: string }, now = new Date()) {
   const [closed, waiting] = await Promise.all([
-    db.round.findMany({ where: { cycleId: scope.cycleId, deadline: { lt: now } }, select: { number: true } }),
+    db.round.findMany({ where: { cycleId: scope.cycleId, deadline: { lt: now }, cycle: { active: true } }, select: { number: true } }),
     db.allocationRequest.groupBy({ by: ["round"], where: { cycleId: scope.cycleId, status: "pending" } }),
   ]);
   if (!waiting.some((w) => closed.some((r) => r.number === w.round))) return;
   const moved = await withCycle(scope.cycleId, async (tx, cycle) => {
-    if (!cycle.allocationStartedAt) return [];
+    // A closed batch stands still.
+    if (!cycle.active || !cycle.allocationStartedAt) return [];
     const state = await loadState(tx, cycle);
     const before = statuses(state);
     settle(state, now);

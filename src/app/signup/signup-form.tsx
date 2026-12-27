@@ -8,12 +8,15 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { authClient } from "@/lib/auth-client";
 
-type Department = { id: string; code: string; divisions: { name: string }[] };
+type Department = { id: string; code: string; divisions: { name: string }[]; cycles: { id: string; name: string }[] };
+type Preset = { departmentId: string; cycleId: string } | null;
 
-export function SignupForm({ departments, next }: { departments: Department[]; next: string }) {
+export function SignupForm({ departments, next, preset }: { departments: Department[]; next: string; preset: Preset }) {
   const hydrated = useHydrated();
-  const [departmentId, setDepartmentId] = useState(departments[0]?.id ?? "");
-  const divisions = departments.find((d) => d.id === departmentId)?.divisions ?? [];
+  const [departmentId, setDepartmentId] = useState(preset?.departmentId ?? departments[0]?.id ?? "");
+  const department = departments.find((d) => d.id === departmentId);
+  const divisions = department?.divisions ?? [];
+  const batches = department?.cycles ?? [];
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
 
@@ -52,6 +55,23 @@ export function SignupForm({ departments, next }: { departments: Department[]; n
         {departments.map((d) => (
           <NativeSelectOption key={d.id} value={d.id}>
             {d.code}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
+      <Label htmlFor="cycleId">Batch</Label>
+      <NativeSelect
+        key={`batch-${departmentId}`}
+        id="cycleId"
+        name="cycleId"
+        required
+        defaultValue={batches.length === 1 ? batches[0].id : (batches.find((b) => b.id === preset?.cycleId)?.id ?? "")}
+      >
+        <NativeSelectOption value="" disabled>
+          Choose your batch
+        </NativeSelectOption>
+        {batches.map((b) => (
+          <NativeSelectOption key={b.id} value={b.id}>
+            {b.name}
           </NativeSelectOption>
         ))}
       </NativeSelect>

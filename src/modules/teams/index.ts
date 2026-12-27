@@ -4,6 +4,7 @@ import { audit, withCycle } from "@/modules/allocation/store";
 import { HttpError, isUniqueViolation, type Viewer } from "@/modules/auth/guard";
 import { notify, notifyTeam } from "@/modules/notifications";
 import { sendEmail } from "@/modules/notifications/send";
+import { membersAsOf, pastIn } from "@/modules/users/history";
 import { newCode, nextGroupId } from "./group";
 
 const MAX_MEMBERS = 4;
@@ -22,17 +23,19 @@ async function assertFormationOpen(cycleId: string, tx: Prisma.TransactionClient
 export const needsApproval = (team: { members: unknown[]; approvedAt: Date | null }) =>
   team.members.length < MIN_MEMBERS && !team.approvedAt;
 
-export const findTeam = ({ user, scope }: Viewer) =>
-  db.team.findFirst({
+export async function findTeam({ user, scope }: Viewer) {
+  const team = await db.team.findFirst({
     where: { ...scope, members: { some: { userId: user.id } } },
     include: {
-      members: { include: { user: { select: { id: true, name: true, email: true, rollNumber: true } } } },
+      members: { include: { user: { select: { id: true, name: true, email: true, division: true, rollNumber: true, past: pastIn(scope.cycleId) } } } },
       requests: { include: { mentor: { select: { name: true } } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
       preferences: { orderBy: { rank: "asc" } },
       invites: { orderBy: { email: "asc" } },
       domains: { orderBy: { name: "asc" } },
     },
   });
+  return team && { ...team, members: membersAsOf(team.members) };
+}
 
 const alreadyInTeam = () => new HttpError(409, "You are already in a team");
 

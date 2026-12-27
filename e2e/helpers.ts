@@ -9,7 +9,15 @@ export async function logIn(browser: Browser, email: string) {
   await page.goto("/login");
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(PASSWORD);
-  await page.getByRole("button", { name: "Log in" }).click();
+  // The production server limits sign-ins (3 in 10 seconds), and these flows log in more people than that.
+  for (;;) {
+    const [response] = await Promise.all([
+      page.waitForResponse((r) => r.url().includes("/sign-in")),
+      page.getByRole("button", { name: "Log in" }).click(),
+    ]);
+    if (response.status() !== 429) break;
+    await page.waitForTimeout(10_000);
+  }
   await page.waitForURL(/\/(student|mentor|admin)$/);
   return page;
 }

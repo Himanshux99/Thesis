@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { HttpError, type Viewer } from "@/modules/auth/guard";
 import { announce } from "@/modules/notifications/allocation";
 import { getLedTeam, needsApproval } from "@/modules/teams";
+import { membersAsOf, pastIn } from "@/modules/users/history";
 import { close, isFull, settle } from "./engine";
 import { advanceExpired, loadState, saveState, statuses, withCycle, type Tx } from "./store";
 
@@ -25,22 +26,20 @@ export async function listMentors({ scope }: Viewer) {
   return mentors.map(({ id, name, expertise, requests }) => ({ id, name, domains: expertise.map((d) => d.name), taken: requests.length }));
 }
 
-export const listRequests = ({ user, scope }: Viewer) =>
-  db.allocationRequest.findMany({
+export async function listRequests({ user, scope }: Viewer) {
+  const requests = await db.allocationRequest.findMany({
     where: { ...scope, mentorId: user.id, status: { in: ["pending", "accepted"] } },
     include: {
-      team: { include: { members: { include: { user: { select: { id: true, name: true, division: true, rollNumber: true } } } } } },
+      team: {
+        include: {
+          members: { include: { user: { select: { id: true, name: true, division: true, rollNumber: true, past: pastIn(scope.cycleId) } } } },
+        },
+      },
     },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   });
-
-// Read-only: their topics, reviews and chat stay open to the mentor.
-export const listPastTeams = ({ user, scope }: Viewer) =>
-  db.allocationRequest.findMany({
-    where: { mentorId: user.id, departmentId: scope.departmentId, status: "accepted", cycleId: { not: scope.cycleId } },
-    select: { teamId: true, team: { select: { code: true, groupId: true, cycle: { select: { name: true } } } } },
-    orderBy: { createdAt: "desc" },
-  });
+  return requests.map((r) => ({ ...r, team: { ...r.team, members: membersAsOf(r.team.members) } }));
+}
 
 export const rankingClosed = (cycle: { rankingDeadline: Date | null }) =>
   !!cycle.rankingDeadline && cycle.rankingDeadline < new Date();

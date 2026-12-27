@@ -14,13 +14,12 @@ export const listDomains = ({ scope }: Viewer) =>
 export const listDivisions = ({ scope }: Viewer) =>
   db.division.findMany({ where: { departmentId: scope.departmentId }, orderBy: { name: "asc" } });
 
-// The new cycle becomes the only active one; the old ones stay readable.
+// Starts another batch beside the open ones, with the settings of the one on screen.
 export async function createCycle({ user, scope }: Viewer, name: string) {
   const { departmentId } = scope;
   try {
     await db.$transaction(async (tx) => {
-      const last = await tx.cycle.findFirst({ where: { departmentId, active: true } });
-      await tx.cycle.updateMany({ where: { departmentId }, data: { active: false } });
+      const last = await tx.cycle.findFirst({ where: { id: scope.cycleId, departmentId } });
       const cycle = await tx.cycle.create({
         data: {
           departmentId,
@@ -31,25 +30,56 @@ export async function createCycle({ user, scope }: Viewer, name: string) {
           marking: (last?.marking as Prisma.InputJsonValue | null) ?? undefined,
         },
       });
-      await audit(tx, cycle.id, user.id, "cycle.created", { name, previous: last?.name ?? null });
+      await audit(tx, cycle.id, user.id, "cycle.created", { name, copiedFrom: last?.name ?? null });
     });
   } catch (error) {
-    if (isUniqueViolation(error)) throw new HttpError(409, "A cycle with that name already exists");
+    if (isUniqueViolation(error)) throw new HttpError(409, "A batch with that name already exists");
     throw error;
   }
 }
 
-// Undoes a new cycle started by mistake, or reopens an earlier one.
-export async function activateCycle({ user, scope }: Viewer, cycleId: string) {
+export async function setCycleActive({ user, scope }: Viewer, cycleId: string, active: boolean) {
   const { departmentId } = scope;
   await db.$transaction(async (tx) => {
     const cycle = await tx.cycle.findFirst({ where: { id: cycleId, departmentId } });
-    if (!cycle) throw new HttpError(404, "Cycle not found");
-    // All off first: the database allows one active cycle per department.
-    await tx.cycle.updateMany({ where: { departmentId }, data: { active: false } });
-    await tx.cycle.update({ where: { id: cycleId }, data: { active: true } });
-    await audit(tx, cycleId, user.id, "cycle.activated", { name: cycle.name });
+    if (!cycle) throw new HttpError(404, "Batch not found");
+    await tx.cycle.update({ where: { id: cycleId }, data: { active } });
+    await audit(tx, cycleId, user.id, active ? "cycle.reopened" : "cycle.closed", { name: cycle.name });
   });
+}
+
+// Moves every student of one batch into another and closes the first. Its teams and marks stay as they are.
+export async function promote({ user, scope }: Viewer, from: string, to: string) {
+  const { departmentId } = scope;
+  if (from === to) throw new HttpError(400, "Choose two different batches");
+  try {
+    await db.$transaction(async (tx) => {
+      const found = await tx.cycle.findMany({ where: { id: { in: [from, to] }, departmentId } });
+      const source = found.find((c) => c.id === from);
+      const target = found.find((c) => c.id === to);
+      if (!source || !target) throw new HttpError(404, "Batch not found");
+      if (!target.active) throw new HttpError(409, "Reopen the batch you are promoting into first");
+      // Also locks the row, so nothing changes in the batch while its students move.
+      await tx.cycle.update({ where: { id: from }, data: { active: false, updatedAt: new Date() } });
+      const where = { cycleId: from, role: "student" as const };
+      const students = await tx.user.findMany({ where, select: { id: true, division: true, rollNumber: true } });
+      if (!students.length) throw new HttpError(409, "That batch has no students to promote");
+      const ids = students.map((s) => s.id);
+      // Promoting someone back makes that batch current again, so its old snapshot goes.
+      await tx.pastEnrollment.deleteMany({ where: { userId: { in: ids }, cycleId: { in: [from, to] } } });
+      await tx.pastEnrollment.createMany({
+        data: students.map(({ id, division, rollNumber }) => ({ userId: id, cycleId: from, division, rollNumber })),
+      });
+      await tx.user.updateMany({ where, data: { cycleId: to } });
+      await audit(tx, from, user.id, "cycle.promoted", { to: target.name, students: ids.length });
+      await audit(tx, to, user.id, "cycle.received", { from: source.name, students: ids.length });
+    });
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      throw new HttpError(409, "A roll number is already used in that batch, so nobody was moved");
+    }
+    throw error;
+  }
 }
 
 export async function saveCycleSettings({ user, scope }: Viewer, input: { formationDeadline: string; minDomains: number }) {
@@ -83,7 +113,8 @@ export async function changeList({ user, scope }: Viewer, { list, action, value 
         const domain = await tx.domain.findFirst({ where: { id: value, departmentId }, include: { _count: { select: { teams: true } } } });
         if (!domain) throw new HttpError(404, "Domain not found");
         if (domain._count.teams) throw new HttpError(409, "Teams have chosen this domain");
-        const cycle = await tx.cycle.findFirst({ where: { departmentId, active: true } });
+        // The strictest open batch decides.
+        const cycle = await tx.cycle.findFirst({ where: { departmentId, active: true }, orderBy: { minDomains: "desc" } });
         if (cycle && (await tx.domain.count({ where: { departmentId } })) <= cycle.minDomains) {
           throw new HttpError(409, "Lower the domain minimum first");
         }

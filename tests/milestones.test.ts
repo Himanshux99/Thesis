@@ -114,15 +114,14 @@ describe("M3: cycle settings", () => {
 
     const actions = (await db.auditLog.findMany({ where: { actorId: admin.id } })).map((a) => a.action);
     expect(actions.sort()).toEqual(["cycle.created", "cycle.saved", "division.add", "domain.add", "marking.saved"]);
-    expect(await db.cycle.count({ where: { departmentId: w.department.id, active: true } })).toBe(1);
-    expect(await db.team.count({ where: { cycle: { departmentId: w.department.id, active: true } } })).toBe(0);
-    // Last year's students are not "unteamed" now, and can only read.
-    expect(await listUnteamed(await viewerOf(admin))).toEqual([]);
-    expect((await call(leaveTeam, loner)).body.error).toBe("This project cycle has ended");
-    // A cycle started by mistake can be undone, by this department's admin only.
+    // The new batch runs beside the old one.
+    expect(await db.cycle.count({ where: { departmentId: w.department.id, active: true } })).toBe(2);
+    expect((await call(newCycle, admin, { close: w.cycle.id })).status).toBe(200);
+    expect((await call(leaveTeam, loner)).body.error).toBe("This batch is closed");
+    // Only this department's admin can reopen it.
     const outsider = await (await createWorld()).addAdmin();
-    expect((await call(newCycle, outsider, { activate: w.cycle.id })).status).toBe(404);
-    expect((await call(newCycle, admin, { activate: w.cycle.id })).status).toBe(200);
+    expect((await call(newCycle, outsider, { reopen: w.cycle.id })).status).toBe(404);
+    expect((await call(newCycle, admin, { reopen: w.cycle.id })).status).toBe(200);
     expect((await call(leaveTeam, loner)).body.error).toBe("You are not in a team");
   });
 });

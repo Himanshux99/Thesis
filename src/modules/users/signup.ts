@@ -10,14 +10,17 @@ export const signupSchema = z.strictObject({
   email: z.string().trim().toLowerCase().max(200).pipe(z.email().endsWith("@vit.edu.in", "Use your @vit.edu.in address")),
   password: z.string().min(8, "Use at least 8 characters").max(128),
   departmentId: text(100),
+  cycleId: text(100).optional(), // needed only when several batches are open
   division: text(10).transform((v) => v.toUpperCase()),
   rollNumber: text(20).transform((v) => v.toUpperCase()),
 });
 
 // Students only. Addresses are not verified yet (no email).
 export async function signUp(data: z.infer<typeof signupSchema>) {
-  const cycle = await db.cycle.findFirst({ where: { departmentId: data.departmentId, active: true } });
-  if (!cycle) throw new HttpError(404, "Department not found");
+  const open = await db.cycle.findMany({ where: { departmentId: data.departmentId, active: true }, select: { id: true } });
+  if (!open.length) throw new HttpError(404, "Department not found");
+  const cycle = data.cycleId ? open.find((c) => c.id === data.cycleId) : open.length === 1 ? open[0] : undefined;
+  if (!cycle) throw new HttpError(400, "Choose your batch");
   const division = { departmentId: data.departmentId, name: data.division };
   if (!(await db.division.count({ where: division }))) throw new HttpError(400, "Choose a division from the list");
   try {

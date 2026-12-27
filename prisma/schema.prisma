@@ -85,7 +85,9 @@ model Cycle {
   minDomains          Int           @default(3)
   marking             Json? // review marking categories; null uses the defaults
 
-  // Also one active cycle per department: a partial index in the migration.
+  past         PastEnrollment[]
+
+  // A cycle is a batch. Several per department can be active at once.
   @@unique([departmentId, name])
 }
 
@@ -122,7 +124,7 @@ model User {
 
   division      String?
   rollNumber    String?
-  // Students belong to the cycle they signed up in. Staff have none.
+  // A student's current batch. Staff have none.
   cycleId       String?
   cycle         Cycle?     @relation(fields: [cycleId], references: [id])
   isMentor      Boolean    @default(false) // a super admin who also mentors
@@ -138,8 +140,22 @@ model User {
   messages    Message[]
   notices     Notification[]
   pushes      PushSubscription[]
+  past        PastEnrollment[]
 
   @@unique([cycleId, rollNumber])
+}
+
+// Written at promotion: a batch a student has left, with the details they had in it.
+model PastEnrollment {
+  userId     String
+  user       User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cycleId    String
+  cycle      Cycle   @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  division   String?
+  rollNumber String?
+
+  @@id([userId, cycleId])
+  @@index([cycleId])
 }
 
 model Session {

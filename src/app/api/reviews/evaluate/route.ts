@@ -21,4 +21,4 @@ export const POST = (request: Request) =>
   handle(request, "mentor", schema, async (viewer, { teamId, number, ...evaluation }) => {
     await evaluate(viewer, teamId, number, evaluation);
     return {};
-  });
+  }, { onTeam: true });
