@@ -96,6 +96,22 @@ test("invite before sign-up, rank, start, reject, accept, and a manual match", a
   await expect(office.getByText("Teams: 2 of 2 have a mentor")).toBeVisible();
   await fitsScreen(office);
 
+  // Results narrow as you type, with no button and without leaving the box.
+  const find = office.getByLabel("Find a team");
+  await find.pressSequentially(soloCode);
+  await expect(office.getByTestId(`team-${code}`)).toHaveCount(0);
+  await expect(card).toBeVisible();
+  await expect(find).toBeFocused();
+  await expect(find).toHaveValue(soloCode);
+  await find.fill("");
+  await expect(office.getByTestId(`team-${code}`)).toBeVisible();
+
+  await office.getByRole("link", { name: "Mentors", exact: false }).first().click();
+  await office.getByLabel("Find a mentor or team").pressSequentially(m3.name);
+  await expect(office.getByTestId(`mentor-${m2.name}`)).toHaveCount(0);
+  await expect(office.getByTestId(`mentor-${m3.name}`)).toBeVisible();
+  await fitsScreen(office);
+
   for (const page of [leader, member]) {
     await page.reload();
     await expect(page.getByText(`Mentor: ${m2.name}`)).toBeVisible();

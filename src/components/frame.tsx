@@ -1,4 +1,4 @@
-import { ArrowLeftIcon } from "lucide-react";
+import { ArrowLeftIcon } from "@/components/icons/arrow-left";
 import Link from "next/link";
 
 // The sidebar (a top bar on phones) and the page column. Shared with the loading screen so nothing jumps.

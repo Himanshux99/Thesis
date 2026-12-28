@@ -3,9 +3,9 @@
 import { jsonHeaders } from "@/lib/json-headers";
 import { useEffect, useState } from "react";
 import { ApiForm } from "@/components/api-form";
+import { SearchBox } from "@/components/live-search";
 import { useHydrated } from "@/components/use-hydrated";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 type Student = { name: string; email: string; rollNumber: string | null };
@@ -60,7 +60,7 @@ export function InviteSearch({ invited }: { invited: string[] }) {
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-2">
         <Label htmlFor="query">Invite by name, email or roll number</Label>
-        <Input id="query" placeholder="At least 3 characters" autoComplete="off" value={query} onChange={(e) => setQuery(e.target.value)} disabled={!hydrated} maxLength={100} />
+        <SearchBox id="query" placeholder="At least 3 characters" value={query} onValue={setQuery} disabled={!hydrated} maxLength={100} />
       </div>
       <p role="status" className="text-sm text-muted-foreground empty:hidden">
         {searching && "Searching..."}

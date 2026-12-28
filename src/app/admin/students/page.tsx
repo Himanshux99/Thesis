@@ -1,17 +1,16 @@
-import { UserRoundCheckIcon } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ApiForm } from "@/components/api-form";
 import { Shell } from "@/components/shell";
 import { CHECK_ROW, Empty, Panel } from "@/components/blocks";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { UserRoundCheckIcon } from "@/components/icons/user-round-check";
+import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { pageViewer } from "@/modules/auth/page-viewer";
 import { listUnteamed } from "@/modules/teams/admin";
 import { makeTeams } from "@/modules/teams/random";
 import { listDivisions } from "@/modules/workflow/cycle";
+import { DivisionFilter } from "./division-filter";
 
 // The branch is the department, so the list is already one branch.
 export default async function UnteamedPage({ searchParams }: { searchParams: Promise<{ division?: string; random?: string }> }) {
@@ -26,20 +25,7 @@ export default async function UnteamedPage({ searchParams }: { searchParams: Pro
   return (
     <Shell viewer={viewer} title="Unteamed students">
       <h2 className="font-semibold">Students without a team: {students.length}</h2>
-      <form className="flex max-w-sm flex-wrap items-center gap-2">
-        <Label htmlFor="division" className="w-full">Division</Label>
-        <NativeSelect id="division" name="division" defaultValue={division ?? ""} className="w-auto flex-1">
-          <NativeSelectOption value="">All divisions</NativeSelectOption>
-          {divisions.map((d) => (
-            <NativeSelectOption key={d.name} value={d.name}>
-              {d.name}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
-        <Button type="submit" variant="outline">
-          Filter
-        </Button>
-      </form>
+      <DivisionFilter value={division ?? ""} divisions={divisions.map((d) => d.name)} />
 
       {!students.length && (
         <Empty icon={UserRoundCheckIcon} title="Everyone is in a team">

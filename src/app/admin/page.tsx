@@ -1,10 +1,10 @@
-import { UsersRoundIcon } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ApiForm } from "@/components/api-form";
 import { Empty, Panel, Status, type Tone } from "@/components/blocks";
 import { Shell } from "@/components/shell";
-import { Button } from "@/components/ui/button";
+import { UsersRoundIcon } from "@/components/icons/users-round";
+import { SearchInput, SearchProvider, UrgentFirst } from "@/components/live-search";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -54,13 +54,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                   : ["Needs to rank again", "wait", false];
     return { team, accepted, pending, incomplete, status, tone, urgent };
   });
-  const q = (await searchParams).q?.trim() ?? "";
-  const needle = q.toLowerCase();
-  const found = rows.filter(({ team }) =>
-    `${team.code} ${team.groupId} ${team.members.map((m) => `${m.user.name} ${m.user.rollNumber}`).join(" ")}`.toLowerCase().includes(needle),
-  );
-  const urgent = found.filter((r) => r.urgent);
-  const rest = found.filter((r) => !r.urgent);
+  const q = (await searchParams).q ?? "";
 
   const card = ({ team, accepted, pending, incomplete, status, tone, urgent }: (typeof rows)[number]) => {
     const canApprove = (incomplete || !team.lockedAt) && !accepted;
@@ -152,6 +146,13 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
     );
   };
 
+  const items = rows.map((row) => ({
+    key: row.team.id,
+    text: `${row.team.code} ${row.team.groupId ?? ""} ${row.team.members.map((m) => `${m.user.name} ${m.user.rollNumber ?? ""}`).join(" ")}`,
+    urgent: row.urgent,
+    node: card(row),
+  }));
+
   return (
     <Shell viewer={viewer} title="Teams">
       <div className="flex flex-col gap-2">
@@ -197,18 +198,11 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         </Empty>
       )}
       {teams.length > 0 && (
-        <form role="search" className="flex max-w-sm gap-2">
-          <Input name="q" type="search" defaultValue={q} aria-label="Find a team" placeholder="Team code, student or roll number" />
-          <Button type="submit" variant="outline">
-            Find
-          </Button>
-        </form>
+        <SearchProvider initial={q}>
+          <SearchInput className="max-w-sm" aria-label="Find a team" placeholder="Team code, student or roll number" />
+          <UrgentFirst urgent={items.filter((i) => i.urgent)} rest={items.filter((i) => !i.urgent)} className={GRID} />
+        </SearchProvider>
       )}
-      {q && !found.length && <p>No team matches.</p>}
-      {urgent.length > 0 && <h2 className="font-semibold">Needs your action ({urgent.length})</h2>}
-      {urgent.length > 0 && <div className={GRID}>{urgent.map(card)}</div>}
-      {urgent.length > 0 && rest.length > 0 && <h2 className="pt-2 font-semibold">Other teams</h2>}
-      {rest.length > 0 && <div className={GRID}>{rest.map(card)}</div>}
     </Shell>
   );
 }

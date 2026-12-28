@@ -1,4 +1,3 @@
-import type { LucideIcon } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
@@ -36,10 +35,10 @@ export function Status({ tone = "neutral", children }: { tone?: Tone; children: 
 }
 
 // An empty screen says what happens next.
-export function Empty({ icon: Icon, title, children }: { icon: LucideIcon; title: string; children?: React.ReactNode }) {
+export function Empty({ icon: Icon, title, children }: { icon: React.ElementType; title: string; children?: React.ReactNode }) {
   return (
     <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-input px-6 py-8 text-center">
-      <Icon className="size-6 text-muted-foreground" aria-hidden="true" />
+      <Icon size={24} className="text-muted-foreground" aria-hidden="true" />
       <p className="font-medium">{title}</p>
       {children && <div className="max-w-sm text-sm text-muted-foreground">{children}</div>}
     </div>

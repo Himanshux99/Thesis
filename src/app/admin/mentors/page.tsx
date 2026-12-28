@@ -1,22 +1,18 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Panel, Status } from "@/components/blocks";
+import { Matches, SearchInput, SearchProvider, WhenNotSearching } from "@/components/live-search";
 import { PrintButton } from "@/components/print-button";
 import { Shell } from "@/components/shell";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { buttonVariants } from "@/components/ui/button";
 import { pageViewer } from "@/modules/auth/page-viewer";
 import { mentorOverview, type Overview } from "@/modules/overview";
 
 export default async function MentorsPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const viewer = await pageViewer("super_admin");
   if (!viewer.scope.cycleId) redirect("/admin/cycle");
-  const q = (await searchParams).q?.trim() ?? "";
+  const q = (await searchParams).q ?? "";
   const { mentors, unmatched } = await mentorOverview(viewer);
-  const needle = q.toLowerCase();
-  const shown = mentors.filter((m) =>
-    `${m.name} ${m.teams.map((t) => `${t.code} ${t.groupId} ${t.title} ${t.members.map((s) => s.name).join(" ")}`).join(" ")}`.toLowerCase().includes(needle),
-  );
   const teams = mentors.flatMap((m) => m.teams);
   const stats = [
     ["Mentors with teams", mentors.filter((m) => m.teams.length).length],
@@ -27,17 +23,13 @@ export default async function MentorsPage({ searchParams }: { searchParams: Prom
 
   return (
     <Shell viewer={viewer} title="Mentors and teams">
+      <SearchProvider initial={q}>
       <div className="flex flex-wrap gap-2 print:hidden">
         <a href="/api/admin/export" download className={buttonVariants({ variant: "outline" })}>
           Download CSV
         </a>
         <PrintButton />
-        <form role="search" className="flex gap-2">
-          <Input name="q" type="search" defaultValue={q} aria-label="Find a mentor or team" placeholder="Mentor, team, student or title" />
-          <Button type="submit" variant="outline">
-            Find
-          </Button>
-        </form>
+        <SearchInput className="w-full sm:w-72" aria-label="Find a mentor or team" placeholder="Mentor, team, student or title" />
       </div>
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {stats.map(([label, value]) => (
@@ -47,25 +39,35 @@ export default async function MentorsPage({ searchParams }: { searchParams: Prom
           </div>
         ))}
       </dl>
-      {shown.map((mentor) => (
-        <Panel
-          key={mentor.id}
-          data-testid={`mentor-${mentor.name}`}
-          title={mentor.name}
-          aside={<span className="text-sm text-muted-foreground">{mentor.teams.length} teams</span>}
-        >
-          <p className="text-sm break-words">{[mentor.email, mentor.domains].filter(Boolean).join(" | ")}</p>
-          <p className="text-sm text-muted-foreground">
-            Demand: {mentor.first} first choices, {mentor.ranked} choices in all, {mentor.declined} declined or missed.
-          </p>
-          <Teams teams={mentor.teams} />
-        </Panel>
-      ))}
-      {!q && unmatched.length > 0 && (
-        <Panel title={`Teams without a mentor (${unmatched.length})`}>
-          <Teams teams={unmatched} />
-        </Panel>
+      <Matches
+        className="flex flex-col gap-4 empty:hidden"
+        empty={<p role="status">No mentor or team matches.</p>}
+        items={mentors.map((mentor) => ({
+          key: mentor.id,
+          text: `${mentor.name} ${mentor.teams.map((t) => `${t.code} ${t.groupId ?? ""} ${t.title ?? ""} ${t.members.map((s) => s.name).join(" ")}`).join(" ")}`,
+          node: (
+            <Panel
+              data-testid={`mentor-${mentor.name}`}
+              title={mentor.name}
+              aside={<span className="text-sm text-muted-foreground">{mentor.teams.length} teams</span>}
+            >
+              <p className="text-sm break-words">{[mentor.email, mentor.domains].filter(Boolean).join(" | ")}</p>
+              <p className="text-sm text-muted-foreground">
+                Demand: {mentor.first} first choices, {mentor.ranked} choices in all, {mentor.declined} declined or missed.
+              </p>
+              <Teams teams={mentor.teams} />
+            </Panel>
+          ),
+        }))}
+      />
+      {unmatched.length > 0 && (
+        <WhenNotSearching>
+          <Panel title={`Teams without a mentor (${unmatched.length})`}>
+            <Teams teams={unmatched} />
+          </Panel>
+        </WhenNotSearching>
       )}
+      </SearchProvider>
     </Shell>
   );
 }

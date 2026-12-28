@@ -1,4 +1,8 @@
-import { CheckIcon, ClipboardCheckIcon, MessagesSquareIcon, UserPlusIcon, UsersRoundIcon } from "lucide-react";
+import { CheckIcon } from "@/components/icons/check";
+import { ClipboardCheckIcon } from "@/components/icons/clipboard-check";
+import { MessageSquareIcon } from "@/components/icons/message-square";
+import { UserPlusIcon } from "@/components/icons/user-plus";
+import { UsersRoundIcon } from "@/components/icons/users-round";
 import Link from "next/link";
 import { ApiForm } from "@/components/api-form";
 import { AutoRefresh } from "@/components/auto-refresh";
@@ -325,7 +329,7 @@ function Mentor({ team, viewer, cycle, mentors }: MentorProps) {
         <>
           <p className="text-lg font-semibold break-words">Mentor: {accepted.mentor.name}</p>
           <Link href="/student/topics" className={cn(buttonVariants(), "w-full")}>
-            <MessagesSquareIcon aria-hidden="true" />
+            <MessageSquareIcon aria-hidden="true" />
             Topics and chat
           </Link>
           <Link href="/student/reviews" className={cn(buttonVariants({ variant: "outline" }), "w-full")}>

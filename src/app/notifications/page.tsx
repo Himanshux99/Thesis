@@ -1,4 +1,5 @@
-import { BellOffIcon, ChevronRightIcon } from "lucide-react";
+import { BellIcon } from "@/components/icons/bell";
+import { ChevronRightIcon } from "@/components/icons/chevron-right";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -25,7 +26,7 @@ export default async function NotificationsPage() {
           {list.some((n) => !n.readAt) && <ApiForm url="/api/notifications/read" label="Mark all read" variant="outline" compact done="All marked read" />}
         </div>
         {!list.length ? (
-          <Empty icon={BellOffIcon} title="Nothing yet.">
+          <Empty icon={BellIcon} title="Nothing yet.">
             Updates about your team, mentor, topics and reviews appear here.
           </Empty>
         ) : (

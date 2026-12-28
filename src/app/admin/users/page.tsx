@@ -1,9 +1,10 @@
-import { SearchXIcon } from "lucide-react";
 import { redirect } from "next/navigation";
 import { ApiForm } from "@/components/api-form";
 import { CHECK_ROW, Empty, Initials, Panel, Status } from "@/components/blocks";
 import { DetailsFields } from "@/components/details-fields";
 import { Shell } from "@/components/shell";
+import { SearchIcon } from "@/components/icons/search";
+import { Matches, MatchCount, SearchInput, SearchProvider } from "@/components/live-search";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -17,42 +18,14 @@ const roleText = { student: "Student", mentor: "Mentor", super_admin: "Admin" };
 export default async function UsersPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const viewer = await pageViewer("super_admin");
   if (!viewer.scope.cycleId) redirect("/admin/cycle");
-  const q = (await searchParams).q?.trim() ?? "";
+  const q = (await searchParams).q ?? "";
   const [users, domains, divisions] = await Promise.all([listUsers(viewer), listDomains(viewer), listDivisions(viewer)]);
-  const needle = q.toLowerCase();
-  const shown = users.filter((u) => `${u.name} ${u.email} ${u.rollNumber ?? ""} ${roleText[u.role]}`.toLowerCase().includes(needle));
-  return (
-    <Shell viewer={viewer} title="Users">
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        <Panel title="Add a mentor">
-          <ApiForm key={users.length} url="/api/admin/users" label="Create mentor" done="Mentor created">
-            <Label htmlFor="name">Name</Label>
-            <Input id="name" name="name" required maxLength={100} />
-            <Label htmlFor="email">College email</Label>
-            <Input id="email" name="email" type="email" required pattern=".+@vit\.edu\.in" />
-            <Label htmlFor="password">Temporary password</Label>
-            <Input id="password" name="password" required minLength={8} maxLength={128} autoComplete="off" />
-          </ApiForm>
-        </Panel>
-
-        <div className="flex min-w-0 flex-col gap-3">
-          <form role="search" className="flex gap-2">
-            <Input name="q" type="search" defaultValue={q} aria-label="Find people" placeholder="Name, email, roll number or role" />
-            <Button type="submit" variant="outline">
-              Find
-            </Button>
-          </form>
-          <p className="text-sm text-muted-foreground">
-            {shown.length} of {users.length} people
-          </p>
-          {!shown.length && (
-            <Empty icon={SearchXIcon} title="Nobody matches">
-              Try part of a name, email or roll number.
-            </Empty>
-          )}
-          <ul className="divide-y rounded-xl bg-card ring-1 ring-foreground/10 empty:hidden">
-            {shown.map((user) => (
-              <li key={user.id} data-testid={`user-${user.email}`} className="flex gap-3 p-4">
+  const found = (u: (typeof users)[number]) => `${u.name} ${u.email} ${u.rollNumber ?? ""} ${roleText[u.role]}`;
+  const rows = users.map((user) => ({
+    key: user.id,
+    text: found(user),
+    node: (
+      <div data-testid={`user-${user.email}`} className="flex gap-3 p-4">
                 <Initials name={user.name} />
                 <div className="min-w-0 flex-1 text-sm break-words">
                   <p className="font-medium">
@@ -137,9 +110,38 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                     </div>
                   </details>
                 </div>
-              </li>
-            ))}
-          </ul>
+              </div>
+    ),
+  }));
+
+  return (
+    <Shell viewer={viewer} title="Users">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <Panel title="Add a mentor">
+          <ApiForm key={users.length} url="/api/admin/users" label="Create mentor" done="Mentor created">
+            <Label htmlFor="name">Name</Label>
+            <Input id="name" name="name" required maxLength={100} />
+            <Label htmlFor="email">College email</Label>
+            <Input id="email" name="email" type="email" required pattern=".+@vit\.edu\.in" />
+            <Label htmlFor="password">Temporary password</Label>
+            <Input id="password" name="password" required minLength={8} maxLength={128} autoComplete="off" />
+          </ApiForm>
+        </Panel>
+
+        <div className="flex min-w-0 flex-col gap-3">
+          <SearchProvider initial={q}>
+          <SearchInput aria-label="Find people" placeholder="Name, email, roll number or role" />
+          <MatchCount noun="people" items={rows} />
+          <Matches
+            items={rows}
+            className="divide-y rounded-xl bg-card ring-1 ring-foreground/10"
+            empty={
+              <Empty icon={SearchIcon} title="Nobody matches">
+                Try part of a name, email or roll number.
+              </Empty>
+            }
+          />
+          </SearchProvider>
         </div>
       </div>
     </Shell>

@@ -1,7 +1,7 @@
 "use client";
 
 import { Toast } from "@base-ui/react/toast";
-import { CircleCheckIcon } from "lucide-react";
+import { CircleCheckIcon } from "@/components/icons/circle-check";
 
 export const toasts = Toast.createToastManager();
 

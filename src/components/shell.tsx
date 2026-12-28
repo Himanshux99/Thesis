@@ -1,4 +1,4 @@
-import { LockIcon } from "lucide-react";
+import { LockIcon } from "@/components/icons/lock";
 import Link from "next/link";
 import { Fragment } from "react";
 import { hasRole, type Viewer } from "@/modules/auth/guard";

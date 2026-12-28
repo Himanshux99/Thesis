@@ -1,4 +1,6 @@
-import { ClipboardCheckIcon, GraduationCapIcon, UsersRoundIcon } from "lucide-react";
+import { ClipboardCheckIcon } from "@/components/icons/clipboard-check";
+import { GraduationCapIcon } from "@/components/icons/graduation-cap";
+import { UsersRoundIcon } from "@/components/icons/users-round";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";

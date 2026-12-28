@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Public_Sans } from "next/font/google";
+import { MotionConfig } from "@/components/motion";
 import { DevSwitcher } from "@/components/dev-switcher";
 import { Toaster } from "@/components/toaster";
 import "./globals.css";
@@ -15,8 +16,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={`h-full antialiased ${font.variable}`}>
       <body className="min-h-full flex flex-col">
-        {children}
-        <Toaster />
+        <MotionConfig reducedMotion="user">
+          {children}
+          <Toaster />
+        </MotionConfig>
         {process.env.NODE_ENV === "development" && <DevSwitcher />}
       </body>
     </html>

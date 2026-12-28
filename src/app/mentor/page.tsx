@@ -1,4 +1,6 @@
-import { CalendarClockIcon, InboxIcon, MessagesSquareIcon } from "lucide-react";
+import { InboxIcon } from "lucide-react";
+import { CalendarDaysIcon } from "@/components/icons/calendar-days";
+import { MessageSquareIcon } from "@/components/icons/message-square";
 import Link from "next/link";
 import { ApiForm } from "@/components/api-form";
 import { Empty, Panel, Status } from "@/components/blocks";
@@ -44,7 +46,7 @@ export default async function MentorPage() {
         ))}
       </dl>
       {!cycle.allocationStartedAt && (
-        <Empty icon={CalendarClockIcon} title="Allocation has not started.">
+        <Empty icon={CalendarDaysIcon} title="Allocation has not started.">
           Team requests appear here once the admin starts it. You will get a notification.
         </Empty>
       )}
@@ -78,7 +80,7 @@ export default async function MentorPage() {
             )}
             {request.status === "accepted" ? (
               <Link href={`/mentor/teams/${request.teamId}`} className={cn(buttonVariants({ variant: "outline" }), "w-full")}>
-                <MessagesSquareIcon aria-hidden="true" />
+                <MessageSquareIcon aria-hidden="true" />
                 Topics, reviews and chat
               </Link>
             ) : (

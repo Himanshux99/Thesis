@@ -1,4 +1,4 @@
-import { CalendarOffIcon } from "lucide-react";
+import { CalendarDaysIcon } from "@/components/icons/calendar-days";
 import Link from "next/link";
 import { Empty } from "@/components/blocks";
 import { db } from "@/lib/db";
@@ -29,7 +29,7 @@ export default async function SignupPage({ searchParams }: { searchParams: Promi
         <p className="text-muted-foreground">Use your @vit.edu.in address and a password of 8 characters or more.</p>
       </header>
       {!departments.length && (
-        <Empty icon={CalendarOffIcon} title="Sign-up is not open yet">
+        <Empty icon={CalendarDaysIcon} title="Sign-up is not open yet">
           No department has opened a batch. Check back after your coordinator announces it.
         </Empty>
       )}
