@@ -9,7 +9,7 @@ const schema = z.strictObject({
 });
 
 export const POST = (request: Request, { params }: { params: Promise<{ id: string }> }) =>
-  handle(request, "mentor", schema, async (viewer, { decision, version, feedback }) => {
+  handle(request, ["mentor", "super_admin"], schema, async (viewer, { decision, version, feedback }) => {
     await decideTopic(viewer, (await params).id, decision, version, feedback || undefined);
     return {};
   }, { onTeam: true });

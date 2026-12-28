@@ -1,7 +1,6 @@
 import { notFound } from "next/navigation";
-import { ReviewsView } from "@/components/reviews/reviews-view";
 import { Shell } from "@/components/shell";
-import { TopicsView } from "@/components/topics/topics-view";
+import { TeamWork } from "@/components/team-work";
 import { HttpError } from "@/modules/auth/guard";
 import { pageViewer } from "@/modules/auth/page-viewer";
 import { reviewPage } from "@/modules/reviews";
@@ -17,8 +16,7 @@ export default async function MentorTeamPage({ params }: { params: Promise<{ id:
   // The banner follows this team's batch, which need not be the selected one.
   return (
     <Shell viewer={{ ...viewer, readOnly: !data.team.cycle.active }} title={`Team ${data.team.groupId ?? data.team.code}`} back={{ href: "/mentor", label: "Back to teams" }}>
-      <ReviewsView data={reviews} viewer={viewer} />
-      <TopicsView data={data} viewer={viewer} />
+      <TeamWork data={data} reviews={reviews} viewer={viewer} home="/mentor" />
     </Shell>
   );
 }

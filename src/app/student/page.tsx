@@ -57,7 +57,7 @@ export default async function StudentPage() {
           {team.lockedAt && <Mentor team={team} viewer={viewer} cycle={cycle} mentors={mentors} />}
           {/* Last, so phones reach it after choosing domains. With none set up, locking must not wait for them. */}
           {!team.lockedAt && !closed && team.leaderId === viewer.user.id && (
-            <LockTeam team={team} domainsNeeded={domains.length ? Math.max(1, cycle.minDomains) : 0} />
+            <LockTeam team={team} domainsNeeded={domains.some((d) => d.active) ? Math.max(1, cycle.minDomains) : 0} />
           )}
         </div>
       ) : closed || viewer.readOnly ? (
@@ -155,7 +155,8 @@ function Invites({ invites }: { invites: Awaited<ReturnType<typeof listInvites>>
 
 type Team = NonNullable<Awaited<ReturnType<typeof findTeam>>>;
 
-function Domains({ team, viewer, domains, min }: { team: Team; viewer: Viewer; domains: Awaited<ReturnType<typeof listDomains>>; min: number }) {
+function Domains({ team, viewer, domains: all, min }: { team: Team; viewer: Viewer; domains: Awaited<ReturnType<typeof listDomains>>; min: number }) {
+  const domains = all.filter((d) => d.active || team.domains.some((chosen) => chosen.id === d.id));
   // Fixed at lock, except that a team locked without any may still choose.
   const canChoose = team.leaderId === viewer.user.id && (!team.lockedAt || !team.domains.length);
   if (!domains.length) return null;

@@ -115,4 +115,26 @@ test("set up a cycle, add a mentor, join by link, make teams, then two reviews w
   await office.getByRole("link", { name: "Marks" }).click();
   await expect(office.getByTestId(`marks-${code}`)).toBeVisible();
   await fitsScreen(office);
+
+  await office.getByRole("link", { name: "Mentors", exact: true }).click();
+  await expect(office.getByTestId(`mentor-${mentor.name}`)).toBeVisible();
+  await fitsScreen(office);
+  await office.goto(`/admin/teams/${team.id}`);
+  await expect(office.getByText("You are acting as this team's mentor.")).toBeVisible();
+  await fitsScreen(office);
+  await guide.goto("/mentor");
+  await fitsScreen(guide);
+
+  // Each person changes their own password, and visitors get the landing page.
+  await member.goto("/account");
+  await member.getByLabel("Current password").fill(PASSWORD);
+  await member.getByLabel("New password", { exact: true }).fill(`${PASSWORD}-new`);
+  await member.getByLabel("Confirm new password").fill(`${PASSWORD}-new`);
+  await member.getByRole("button", { name: "Change password" }).click();
+  await expect(member.getByText("Password changed")).toBeVisible();
+  await fitsScreen(member);
+  const visitor = await (await browser.newContext()).newPage();
+  await visitor.goto("/");
+  await expect(visitor.getByRole("link", { name: "Log in" })).toBeVisible();
+  await fitsScreen(visitor);
 });

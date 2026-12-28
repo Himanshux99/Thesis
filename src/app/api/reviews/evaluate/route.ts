@@ -4,7 +4,7 @@ import { evaluate } from "@/modules/reviews";
 import { id } from "@/modules/topics/schema";
 import { percent, review } from "../schema";
 
-const text = z.string().trim().min(1).max(100).optional();
+const text = z.string().trim().max(100).optional().transform((v) => v || undefined);
 const schema = z.strictObject({
   ...review,
   members: z.array(id).min(1).max(4),
@@ -15,10 +15,13 @@ const schema = z.strictObject({
   domain: text,
   qualityGrade: text,
   nature: text,
+  category: text,
+  projectType: text,
+  remarks: z.string().trim().max(2000).optional().transform((v) => v || undefined),
 });
 
 export const POST = (request: Request) =>
-  handle(request, "mentor", schema, async (viewer, { teamId, number, ...evaluation }) => {
+  handle(request, ["mentor", "super_admin"], schema, async (viewer, { teamId, number, ...evaluation }) => {
     await evaluate(viewer, teamId, number, evaluation);
     return {};
   }, { onTeam: true });

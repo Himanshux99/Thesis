@@ -103,7 +103,7 @@ export const saveGithub = (viewer: Viewer, teamId: string, url: string) =>
 // Everything the topic pages of the team and its mentor show.
 export async function topicPage(viewer: Viewer, teamId: string) {
   const team = await teamAccess(viewer, teamId);
-  const [members, topics, signedForm, form, extension] = await Promise.all([
+  const [members, topics, signedForm, files, form, extension] = await Promise.all([
     db.teamMember.findMany({ where: { teamId }, include: { user: { select: { name: true } } } }),
     db.topic.findMany({
       where: { teamId },
@@ -113,11 +113,12 @@ export async function topicPage(viewer: Viewer, teamId: string) {
       },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     }),
-    db.upload.findFirst({ where: { teamId, topicId: null, contributionId: null, ready: true } }),
+    db.upload.findFirst({ where: { teamId, topicId: null, contributionId: null, project: false, ready: true } }),
+    db.upload.findMany({ where: { teamId, project: true, ready: true }, orderBy: { createdAt: "asc" } }),
     formState("topic", teamId),
     db.formExtension.findFirst({ where: { teamId, form: "topic" }, orderBy: { createdAt: "desc" } }),
   ]);
-  return { team, mentor: team.requests[0].mentor.name, members: members.map((m) => m.user.name), topics, signedForm, form, extension };
+  return { team, mentor: team.requests[0].mentor.name, members: members.map((m) => m.user.name), topics, signedForm, files, form, extension };
 }
 
 // The admin's view: each team's approved topic and signed form.
@@ -128,6 +129,6 @@ export const approvalStatus = ({ scope }: Viewer) =>
       id: true,
       githubUrl: true,
       topics: { where: { status: "approved" }, select: { title: true } },
-      uploads: { where: { topicId: null, contributionId: null, ready: true }, select: { id: true, name: true } },
+      uploads: { where: { topicId: null, contributionId: null, project: false, ready: true }, select: { id: true, name: true } },
     },
   });

@@ -50,6 +50,7 @@ model Domain {
   departmentId String
   department   Department @relation(fields: [departmentId], references: [id])
   name         String
+  active       Boolean    @default(true) // inactive ones are kept but not offered
   teams        Team[]
   mentors      User[]     @relation("expertise")
 
@@ -217,6 +218,7 @@ model Team {
   preferences  MentorPreference[]
   invites      TeamInvite[]
   githubUrl    String?
+  meetLink     String?
   topics       Topic[]
   uploads      Upload[]
   messages     Message[]
@@ -326,13 +328,14 @@ model TopicEvent {
   @@index([topicId, createdAt])
 }
 
-// A file in object storage. With neither topic nor contribution it is the signed approval form (one per team).
+// A file in object storage. With no topic, contribution or project flag it is the signed approval form (one per team).
 model Upload {
   id        String   @id @default(cuid())
   teamId    String
   team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
   topicId   String?
   topic     Topic?   @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  project   Boolean  @default(false) // a general project file, not the signed form
   contributionId String?
   contribution   Contribution? @relation(fields: [contributionId], references: [id], onDelete: Cascade)
   key       String   @unique
@@ -352,6 +355,7 @@ model Message {
   senderId  String
   sender    User     @relation(fields: [senderId], references: [id])
   body      String
+  thread    String   @default("") // "" is the team chat, else "topic:<id>" or "review:<number>"
   createdAt DateTime @default(now())
 
   @@index([teamId, createdAt])
@@ -403,6 +407,11 @@ model Review {
   domain         String?
   qualityGrade   String?
   nature         String?
+  category       String? // Review 1: A, B or C
+  projectType    String? // Review 1
+  remarks        String?
+  feedback       String? // the mentor's comment that does not send the review back
+  meetLink       String?
   submittedAt    DateTime?
   completedAt    DateTime?
   contributions  Contribution[]

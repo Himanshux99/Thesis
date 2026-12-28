@@ -146,20 +146,20 @@ describe("settings", () => {
 describe("allocation APIs refuse outsiders", () => {
   it.each([
     ["rank", rank, { mentorIds: [] }, "student"],
-    ["accept", acceptRoute, {}, "mentor"],
-    ["reject", rejectRoute, {}, "mentor"],
+    ["accept", acceptRoute, {}, "mentor super_admin"],
+    ["reject", rejectRoute, {}, "mentor super_admin"],
     ["settings", settings, { capacity: "3", deadlines: [] }, "super_admin"],
     ["start", start, {}, "super_admin"],
     ["approve", approve, { teamId: "x" }, "super_admin"],
     ["match", match, { teamId: "x", mentorId: "x" }, "super_admin"],
-  ] as const)("%s", async (_name, handler, body, role) => {
+  ] as const)("%s", async (_name, handler, body, allowed) => {
     const w = await createWorld({ students: 1, mentors: 1 });
     const users = { student: w.students[0], mentor: w.mentors[0], super_admin: await w.addAdmin() };
     expect((await call(handler, null, body)).status).toBe(401);
     for (const [other, user] of Object.entries(users)) {
-      if (other !== role) expect((await call(handler, user, body)).status).toBe(403);
+      if (!allowed.split(" ").includes(other)) expect((await call(handler, user, body)).status).toBe(403);
     }
-    expect((await call(handler, users[role], { ...body, extra: 1 })).status).toBe(400);
+    expect((await call(handler, users[allowed.split(" ")[0] as keyof typeof users], { ...body, extra: 1 })).status).toBe(400);
   });
 
   it("an admin cannot touch another department's team or mentor", async () => {

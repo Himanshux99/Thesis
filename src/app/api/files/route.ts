@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { handle } from "@/modules/auth/guard";
 import { startUpload } from "@/modules/files";
-import { FILE_TYPES, MAX_BYTES } from "@/modules/files/rules";
+import { ARCHIVE_TYPES, FILE_TYPES, MAX_BYTES } from "@/modules/files/rules";
 import { id } from "@/modules/topics/schema";
 
 const schema = z.strictObject({
@@ -9,7 +9,8 @@ const schema = z.strictObject({
   topicId: id.nullable(),
   contributionId: id.nullable().default(null),
   name: z.string().trim().min(1).max(200),
-  type: z.enum(Object.values(FILE_TYPES)),
+  type: z.enum(Object.values({ ...FILE_TYPES, ...ARCHIVE_TYPES })),
+  project: z.boolean().default(false),
   size: z.number().int().min(1).max(MAX_BYTES),
 });
 

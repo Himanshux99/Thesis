@@ -3,15 +3,17 @@ import { db } from "@/lib/db";
 import { HttpError, type Viewer } from "@/modules/auth/guard";
 import { isMentor } from "@/modules/users/roles";
 
-// The one check behind every topic, file and chat route: a member of this team, or the mentor who accepted it.
+// The one check behind every topic, file and chat route: a member of this team, the mentor who accepted it,
+// or the department's admin, who can act as any team's mentor.
 export async function teamAccess({ user, scope }: Viewer, teamId: string, tx: Prisma.TransactionClient = db) {
   // A mentor keeps reading teams from earlier cycles; a student has only their own cycle's.
   const mine = isMentor(user) ? { requests: { some: { status: "accepted" as const, mentorId: user.id } } } : null;
   const member = user.role === "student" ? { members: { some: { userId: user.id } } } : null;
+  const where = user.role === "super_admin" ? {} : (mine ?? (member && { ...member, cycleId: scope.cycleId }));
   const team =
-    (mine || member) &&
+    where &&
     (await tx.team.findFirst({
-      where: { id: teamId, departmentId: scope.departmentId, ...(mine ?? { ...member, cycleId: scope.cycleId }) },
+      where: { id: teamId, departmentId: scope.departmentId, ...where },
       include: {
         cycle: { select: { active: true } },
         requests: { where: { status: "accepted" }, include: { mentor: { select: { name: true } } } },

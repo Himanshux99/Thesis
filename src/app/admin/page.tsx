@@ -1,8 +1,10 @@
 import { UsersRoundIcon } from "lucide-react";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ApiForm } from "@/components/api-form";
 import { Empty, Panel, Status, type Tone } from "@/components/blocks";
 import { Shell } from "@/components/shell";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -16,7 +18,7 @@ import { FORM_LABELS, type Form } from "@/modules/workflow/forms";
 
 const GRID = "grid items-start gap-4 lg:grid-cols-2";
 
-export default async function AdminPage() {
+export default async function AdminPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const viewer = await pageViewer("super_admin");
   if (!viewer.scope.cycleId) redirect("/admin/cycle");
   const [, extensions, approvals] = await Promise.all([
@@ -50,12 +52,17 @@ export default async function AdminPage() {
                 : team.preferences.length === cycle.mentorsToRank
                   ? ["Ranked, ready", "neutral", false]
                   : ["Needs to rank again", "wait", false];
-    return { team, accepted, incomplete, status, tone, urgent };
+    return { team, accepted, pending, incomplete, status, tone, urgent };
   });
-  const urgent = rows.filter((r) => r.urgent);
-  const rest = rows.filter((r) => !r.urgent);
+  const q = (await searchParams).q?.trim() ?? "";
+  const needle = q.toLowerCase();
+  const found = rows.filter(({ team }) =>
+    `${team.code} ${team.groupId} ${team.members.map((m) => `${m.user.name} ${m.user.rollNumber}`).join(" ")}`.toLowerCase().includes(needle),
+  );
+  const urgent = found.filter((r) => r.urgent);
+  const rest = found.filter((r) => !r.urgent);
 
-  const card = ({ team, accepted, incomplete, status, tone, urgent }: (typeof rows)[number]) => {
+  const card = ({ team, accepted, pending, incomplete, status, tone, urgent }: (typeof rows)[number]) => {
     const canApprove = (incomplete || !team.lockedAt) && !accepted;
     const canMatch = !accepted && !!team.lockedAt;
     const actions = (canApprove || canMatch) && (
@@ -66,7 +73,7 @@ export default async function AdminPage() {
           </ApiForm>
         )}
         {canMatch && (
-          <ApiForm url="/api/admin/match" label="Match manually" variant="outline" done="Team matched" confirm="Match this team? This cannot be undone.">
+          <ApiForm url="/api/admin/match" label="Match manually" variant="outline" done="Team matched" confirm="Match this team?">
             <input type="hidden" name="teamId" value={team.id} />
             <Label htmlFor={`match-${team.id}`}>Mentor</Label>
             <NativeSelect id={`match-${team.id}`} name="mentorId" required defaultValue="">
@@ -75,7 +82,7 @@ export default async function AdminPage() {
               </NativeSelectOption>
               {mentors.map((m) => (
                 <NativeSelectOption key={m.id} value={m.id}>
-                  {m.name} ({m.taken}/{cycle.mentorCapacity})
+                  {m.name} ({m.taken}/{cycle.mentorCapacity} taken, {m.first} ranked first)
                 </NativeSelectOption>
               ))}
             </NativeSelect>
@@ -107,6 +114,31 @@ export default async function AdminPage() {
           <a href={info.githubUrl} target="_blank" rel="noopener noreferrer" className="break-all underline underline-offset-4">
             {info.githubUrl}
           </a>
+        )}
+        {accepted && (
+          <Link href={`/admin/teams/${team.id}`} className="w-fit font-medium underline underline-offset-4">
+            Open team: topics, chat and reviews
+          </Link>
+        )}
+        {pending && !viewer.readOnly && (
+          <div className="flex flex-wrap gap-2">
+            <ApiForm
+              url={`/api/mentor/requests/${pending.id}/accept`}
+              label="Accept for mentor"
+              variant="outline"
+              compact
+              done="Team accepted"
+              confirm={`Accept this team for ${pending.mentor.name}?`}
+            />
+            <ApiForm
+              url={`/api/mentor/requests/${pending.id}/reject`}
+              label="Reject for mentor"
+              variant="ghost"
+              compact
+              done="Request rejected"
+              confirm={`Reject this team for ${pending.mentor.name}? It moves to its next choice.`}
+            />
+          </div>
         )}
         {urgent
           ? actions
@@ -164,6 +196,15 @@ export default async function AdminPage() {
           Teams appear here as students create them. Set the formation deadline under Forms & timeline.
         </Empty>
       )}
+      {teams.length > 0 && (
+        <form role="search" className="flex max-w-sm gap-2">
+          <Input name="q" type="search" defaultValue={q} aria-label="Find a team" placeholder="Team code, student or roll number" />
+          <Button type="submit" variant="outline">
+            Find
+          </Button>
+        </form>
+      )}
+      {q && !found.length && <p>No team matches.</p>}
       {urgent.length > 0 && <h2 className="font-semibold">Needs your action ({urgent.length})</h2>}
       {urgent.length > 0 && <div className={GRID}>{urgent.map(card)}</div>}
       {urgent.length > 0 && rest.length > 0 && <h2 className="pt-2 font-semibold">Other teams</h2>}

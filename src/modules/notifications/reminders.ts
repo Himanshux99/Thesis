@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { showTime } from "@/lib/time";
+import { reviewName } from "@/modules/workflow/forms";
 import { notify, notifyAll } from "./index";
 
 const SOON_MS = 48 * 60 * 60_000;
@@ -28,7 +29,7 @@ export async function sendReminders(cycleId: string, now = new Date()) {
         ? { topics: { some: { status: "approved" as const } } }
         : { reviews: { some: { number: Number(window.form.slice(-1)), status: { in: ["submitted" as const, "completed" as const] } } } };
     const teams = await db.team.findMany({ where: { cycleId, requests: { some: { status: "accepted" } }, NOT: done } });
-    const label = window.form === "topic" ? "topic" : `Review ${window.form.slice(-1)}`;
+    const label = window.form === "topic" ? "topic" : reviewName(Number(window.form.slice(-1)));
     const text = `The ${label} form closes ${showTime(window.deadline!)}`;
     await notifyAll(teams.map((team) => ({ teamId: team.id, text, ...options(window.form, window.deadline!, "/student") })));
   }

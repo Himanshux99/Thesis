@@ -19,3 +19,6 @@ export const FILE_TYPES: Record<string, string> = {
   ".gif": "image/gif",
   ".webp": "image/webp",
 };
+
+// Archives are for project files only.
+export const ARCHIVE_TYPES: Record<string, string> = { ".zip": "application/zip", ".rar": "application/vnd.rar" };

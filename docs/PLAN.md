@@ -1,7 +1,7 @@
 # Project Hub: plan
 
 ## Context
-Project Hub rebuilds the old final-year project site: teams, mentor allocation, topic approval and two reviews. This is a greenfield build. There is no fixed go-live date, so work is ordered by dependency.
+Project Hub rebuilds the old final-year project site: teams, mentor allocation, topic approval, two reviews and a final review. This is a greenfield build. There is no fixed go-live date, so work is ordered by dependency.
 
 Sources: `Project Hub — PRD & Technical Design.md` and `Decision Docs/`. Decisions below override them where they differ.
 
@@ -20,7 +20,7 @@ Sources: `Project Hub — PRD & Technical Design.md` and `Decision Docs/`. Decis
 - M1 enforces a fixed capacity of 3 on accept (configurable in M3).
 - Team codes are 6 random capitals and digits without O, 0, I or 1; typed case is ignored.
 - A mentor who already has 3 teams cannot be picked.
-- Topics, files and chat are open to the team's members and the mentor who accepted it. The admin sees approved titles, GitHub links and signed forms only.
+- Topics, files and chat are open to the team's members, the mentor who accepted it and the department's admin, who can act as any team's mentor (decide topics and requests, comment, mark, remove a match).
 - A topic is editable while pending or sent back; a rejected one is frozen. Once one is approved, no topic changes. The mentor can still decide after the form closes.
 - Stopping the topic form overrides approved extensions. The form deadline does not apply to the signed form or GitHub link.
 - Chat polls every 4 seconds (the PRD's fallback) until Supabase Realtime keys exist.
@@ -30,7 +30,11 @@ Sources: `Project Hub — PRD & Technical Design.md` and `Decision Docs/`. Decis
 - After the formation deadline students cannot create, join, leave, invite or lock. The admin approves or creates teams.
 - A leader whose team was locked without domains (approved or admin-made) may still choose them once.
 - Domains and divisions are per department; minimum domains is per cycle.
-- "Quality grade" and "nature of project" are free text until options are given. Review 1 has marks only.
+- Evaluation choices (category, project type, domain, grade, nature) are suggestions taken from the old site; other wording is accepted.
+- Final Review follows Review 2 and is marked the same way. Its categories start as a copy of Review 2's.
+- A submitted review stays editable until the mentor completes it. The mentor can also comment without sending it back.
+- Removing a match sends the team to its next choice if a round is open, else to manual matching. Withdrawing the mentor form keeps rankings and matches; deleting it removes both.
+- Each team has a general chat plus one discussion per topic and per review. Project files: 5 per team, ZIP and RAR allowed.
 - The mentor may correct marks after completing a review (audited). Categories are fixed once marks exist.
 - Push uses standard Web Push with VAPID keys instead of the Firebase SDK (Chrome still delivers it through Google's service).
 
@@ -57,7 +61,6 @@ Change any of these before the milestone that uses it.
 | 16 | PRD says capacity is "never exceeded" but allows admin override | Enforce in the accept transaction, not as a DB constraint |
 
 ### Still missing, not blocking yet
-- Review 1 evaluation form fields (only Review 2 is given).
 - Options for "quality grade" and "nature of project".
 - Notification events for topic approvals and review rejections.
 - The PRD diagrams (placeholders only) and the Old Website Feature Doc.
@@ -162,7 +165,7 @@ R2, Queues, Redis, FCM and monitoring arrive with the milestone that first needs
 - [x] **M15. Evaluation**
   - Goal: marks and the admin view.
   - Files: `src/modules/reviews/evaluation.ts`
-  - Checks: only the allocated mentor writes marks; visibility matches the PRD.
+  - Checks: only the allocated mentor or the department admin writes marks; visibility matches the PRD.
 - [ ] **M16. Review 2 and push**
   - Goal: the second review and push notifications.
   - Files: `src/modules/reviews/`, `src/modules/notifications/push.ts`
@@ -174,4 +177,4 @@ R2, Queues, Redis, FCM and monitoring arrive with the milestone that first needs
   - Files: `src/modules/auth/guard.ts`, `src/modules/workflow/cycle.ts`, `src/components/batch-switcher.tsx`.
   - Checks: batches stay separate; promotion keeps old teams, marks and roll numbers; a closed batch cannot be written.
 
-v2.0 (exports, old data import, dashboards) is not scheduled.
+v2.0 (old data import, dashboards) is not scheduled. CSV export and the rest of `docs/OLD_SITE_GAPS.md` are built.

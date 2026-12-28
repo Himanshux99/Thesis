@@ -6,19 +6,20 @@ import { notify, notifyTeam } from "@/modules/notifications";
 import { teamAccess, withTeam, type AccessTeam } from "@/modules/topics/access";
 import { membersAsOf, pastIn } from "@/modules/users/history";
 import { formState } from "@/modules/workflow";
+import { REVIEWS, reviewName, type ReviewNumber } from "@/modules/workflow/forms";
 import { markingOf } from "./marking";
 
 type Tx = Prisma.TransactionClient;
-export type ReviewNumber = 1 | 2;
+export type { ReviewNumber };
 
 // Why this review cannot be worked on yet, or null.
 export async function blocker(tx: Tx, teamId: string, number: ReviewNumber) {
-  if (number === 2) {
-    const first = await tx.review.count({ where: { teamId, number: 1, status: "completed" } });
-    return first ? null : "Review 1 is not completed yet";
+  if (number > 1) {
+    const before = await tx.review.count({ where: { teamId, number: number - 1, status: "completed" } });
+    return before ? null : `${reviewName(number - 1)} is not completed yet`;
   }
   if (!(await tx.topic.count({ where: { teamId, status: "approved" } }))) return "A topic must be approved first";
-  const form = await tx.upload.count({ where: { teamId, topicId: null, contributionId: null, ready: true } });
+  const form = await tx.upload.count({ where: { teamId, topicId: null, contributionId: null, project: false, ready: true } });
   return form ? null : "Upload the signed approval form first";
 }
 
@@ -26,12 +27,11 @@ export async function blocker(tx: Tx, teamId: string, number: ReviewNumber) {
 export async function assertReviewOpen(tx: Tx, viewer: Viewer, teamId: string, number: ReviewNumber) {
   if (viewer.user.role !== "student") throw new HttpError(403, "You are not allowed to do this");
   const { state } = await formState(`review${number}`, teamId, tx);
-  if (state === "closed") throw new HttpError(409, `Review ${number} has not been released`);
+  if (state === "closed") throw new HttpError(409, `${reviewName(number)} has not been released`);
   if (state === "locked") throw new HttpError(409, "The deadline has passed. Your leader can ask for an extension");
   const why = await blocker(tx, teamId, number);
   if (why) throw new HttpError(409, why);
   const review = await tx.review.findUnique({ where: { teamId_number: { teamId, number } } });
-  if (review?.status === "submitted") throw new HttpError(409, "This review is with your mentor");
   if (review?.status === "completed") throw new HttpError(409, "This review is completed");
   return review;
 }
@@ -69,7 +69,7 @@ export async function submitReview(viewer: Viewer, teamId: string, number: Revie
     return { mentorId: team.requests[0].mentorId, cycleId: team.cycleId };
   });
   const batch = await db.cycle.findUniqueOrThrow({ where: { id: cycleId }, select: { name: true } });
-  await notify([mentorId], `A team in ${batch.name} submitted Review ${number}`, { link: `/mentor/teams/${teamId}` });
+  await notify([mentorId], `A team in ${batch.name} submitted ${reviewName(number)}`, { link: `/mentor/teams/${teamId}` });
 }
 
 async function submitted(tx: Tx, team: AccessTeam, number: ReviewNumber) {
@@ -80,7 +80,9 @@ async function submitted(tx: Tx, team: AccessTeam, number: ReviewNumber) {
 
 function assertMentor(viewer: Viewer, team: AccessTeam) {
   // teamAccess already limits mentors to their own teams; this keeps the team itself out.
-  if (team.requests[0].mentorId !== viewer.user.id) throw new HttpError(403, "You are not allowed to do this");
+  if (viewer.user.role !== "super_admin" && team.requests[0].mentorId !== viewer.user.id) {
+    throw new HttpError(403, "You are not allowed to do this");
+  }
 }
 
 export async function rejectReview(viewer: Viewer, teamId: string, number: ReviewNumber, reason: string) {
@@ -91,7 +93,18 @@ export async function rejectReview(viewer: Viewer, teamId: string, number: Revie
     await tx.review.update({ where: { id: review.id }, data: { status: "rejected", reason } });
     await audit(tx, team.cycleId, viewer.user.id, "review.rejected", { teamId, number, reason });
   });
-  await notifyTeam(teamId, `Review ${number} was sent back`, { link: "/student/reviews" });
+  await notifyTeam(teamId, `${reviewName(number)} was sent back`, { link: "/student/reviews" });
+}
+
+// A comment on a review that leaves its status alone.
+export async function saveFeedback(viewer: Viewer, teamId: string, number: ReviewNumber, feedback: string) {
+  await withTeam(viewer, teamId, async (tx, team) => {
+    assertMentor(viewer, team);
+    const review = await submitted(tx, team, number);
+    await tx.review.update({ where: { id: review.id }, data: { feedback } });
+    await audit(tx, team.cycleId, viewer.user.id, "review.feedback", { teamId, number, feedback });
+  });
+  await notifyTeam(teamId, `Your mentor commented on ${reviewName(number)}`, { link: "/student/reviews" });
 }
 
 export type Evaluation = {
@@ -102,6 +115,9 @@ export type Evaluation = {
   domain?: string;
   qualityGrade?: string;
   nature?: string;
+  category?: string; // Review 1
+  projectType?: string; // Review 1
+  remarks?: string;
 };
 
 // Accepts a submitted review with its marks. Sending it again corrects a completed one.
@@ -114,13 +130,13 @@ export async function evaluate(viewer: Viewer, teamId: string, number: ReviewNum
     }
     const categories = markingOf(await tx.cycle.findUniqueOrThrow({ where: { id: team.cycleId } }))[`${number}`];
     const members = (await tx.teamMember.findMany({ where: { teamId } })).map((m) => m.userId);
-    const { marks, completion, domain, qualityGrade, nature } = input;
+    const { marks, completion, domain, qualityGrade, nature, category, projectType, remarks } = input;
     const sameForm =
       input.categories.join("\n") === categories.map((c) => c.name).join("\n") &&
       [...input.members].sort().join() === [...members].sort().join() &&
       marks.length === members.length * categories.length;
     if (!sameForm) throw new HttpError(409, "The form has changed. Reload the page");
-    if (number === 2 && !(domain && qualityGrade && nature)) throw new HttpError(400, "Fill in the project classification");
+    if (number > 1 && !(domain && qualityGrade && nature)) throw new HttpError(400, "Fill in the project classification");
 
     const rows = input.members.map((userId, m) => ({
       userId,
@@ -136,7 +152,7 @@ export async function evaluate(viewer: Viewer, teamId: string, number: ReviewNum
     await tx.mark.createMany({ data: rows.map((row) => ({ reviewId: review.id, ...row })) });
     await tx.review.update({
       where: { id: review.id },
-      data: { status: "completed", completion, domain, qualityGrade, nature, completedAt: review.completedAt ?? new Date() },
+      data: { status: "completed", completion, domain: domain ?? null, qualityGrade: qualityGrade ?? null, nature: nature ?? null, category: category ?? null, projectType: projectType ?? null, remarks: remarks ?? null, completedAt: review.completedAt ?? new Date() },
     });
     await audit(tx, team.cycleId, viewer.user.id, "review.evaluated", {
       teamId,
@@ -145,10 +161,10 @@ export async function evaluate(viewer: Viewer, teamId: string, number: ReviewNum
       after: { completion, marks: rows },
     });
   });
-  await notifyTeam(teamId, `Review ${number} is completed. Your marks are in`, { link: "/student/reviews" });
+  await notifyTeam(teamId, `${reviewName(number)} is completed. Your marks are in`, { link: "/student/reviews" });
 }
 
-// Both reviews as the team and its mentor see them.
+// Every review as the team and its mentor see them.
 export async function reviewPage(viewer: Viewer, teamId: string) {
   const team = await teamAccess(viewer, teamId);
   const [members, rows, cycle, topic, domains] = await Promise.all([
@@ -165,7 +181,7 @@ export async function reviewPage(viewer: Viewer, teamId: string) {
     db.domain.findMany({ where: { teams: { some: { id: teamId } } }, select: { name: true } }),
   ]);
   const reviews = await Promise.all(
-    ([1, 2] as const).map(async (number) => {
+    REVIEWS.map(async (number) => {
       const [form, why, extension] = await Promise.all([
         formState(`review${number}`, teamId),
         blocker(db, teamId, number),
@@ -189,6 +205,8 @@ export async function allMarks({ scope }: Viewer, cycleId = scope.cycleId) {
     include: {
       members: { include: { user: { select: { id: true, name: true, rollNumber: true, division: true, past: pastIn(cycleId) } } } },
       reviews: { where: { status: "completed" }, include: { marks: true }, orderBy: { number: "asc" } },
+      requests: { where: { status: "accepted" }, select: { mentor: { select: { name: true } } } },
+      topics: { where: { status: "approved" }, select: { title: true } },
     },
     orderBy: [{ groupId: "asc" }, { code: "asc" }],
   });

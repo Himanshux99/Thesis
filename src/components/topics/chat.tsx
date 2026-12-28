@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useHydrated } from "@/components/use-hydrated";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 
 type Message = { id: string; body: string; createdAt: string; name: string; mine: boolean };
@@ -12,7 +13,43 @@ type Message = { id: string; body: string; createdAt: string; name: string; mine
 const call = (path: string, body: object) =>
   fetch(`/api/chat/${path}`, { method: "POST", headers: jsonHeaders(), body: JSON.stringify(body) });
 
-export function Chat({ teamId }: { teamId: string }) {
+export type Thread = { value: string; label: string };
+
+// Addresses in a message become links; everything else stays text.
+const linked = (body: string) =>
+  body.split(/(https?:\/\/[^\s]+)/).map((part, i) =>
+    i % 2 ? (
+      <a key={i} href={part} target="_blank" rel="noopener noreferrer" className="break-all underline">
+        {part}
+      </a>
+    ) : (
+      part
+    ),
+  );
+
+export function Chat({ teamId, threads }: { teamId: string; threads: Thread[] }) {
+  const [thread, setThread] = useState(threads[0].value);
+  return (
+    <div className="flex flex-col gap-3">
+      {threads.length > 1 && (
+        <>
+          <Label htmlFor="thread">Discussion</Label>
+          <NativeSelect id="thread" value={thread} onChange={(e) => setThread(e.target.value)}>
+            {threads.map((t) => (
+              <NativeSelectOption key={t.value} value={t.value}>
+                {t.label}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </>
+      )}
+      {/* Remounted per discussion, so messages never mix. */}
+      <Messages key={thread} teamId={teamId} thread={thread} />
+    </div>
+  );
+}
+
+function Messages({ teamId, thread }: { teamId: string; thread: string }) {
   const hydrated = useHydrated();
   const [messages, setMessages] = useState<Message[]>();
   const [failed, setFailed] = useState(false);
@@ -21,10 +58,10 @@ export function Chat({ teamId }: { teamId: string }) {
   const [sending, setSending] = useState(false);
 
   const load = useCallback(async () => {
-    const response = await call("list", { teamId }).catch(() => null);
+    const response = await call("list", { teamId, thread }).catch(() => null);
     if (response?.ok) setMessages((await response.json()).messages);
     setFailed(!response?.ok);
-  }, [teamId]);
+  }, [teamId, thread]);
 
   // shortcut: polls every 4s (the PRD's fallback); move to Supabase Realtime when delay or load matters.
   useEffect(() => {
@@ -53,7 +90,7 @@ export function Chat({ teamId }: { teamId: string }) {
     setSending(true);
     setError("");
     try {
-      const response = await call("send", { teamId, body: text });
+      const response = await call("send", { teamId, body: text, thread });
       if (response.ok) {
         setText("");
         await load();
@@ -82,7 +119,7 @@ export function Chat({ teamId }: { teamId: string }) {
             <span className={`block text-xs ${m.mine ? "text-primary-foreground/75" : "text-muted-foreground"}`}>
               {m.mine ? "You" : m.name}, {new Date(m.createdAt).toLocaleString("en-IN", { dateStyle: "short", timeStyle: "short" })}
             </span>
-            <span className="whitespace-pre-wrap">{m.body}</span>
+            <span className="whitespace-pre-wrap">{linked(m.body)}</span>
           </li>
         ))}
       </ul>

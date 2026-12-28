@@ -73,7 +73,7 @@ describe("reviews", () => {
     expect((await call(submit, leader, on(1))).status).toBe(400);
     expect((await call(submit, leader, on(1, { completion: 101 }))).status).toBe(400);
     expect((await call(submit, leader, on(1, { completion: 60 }))).status).toBe(200);
-    expect((await call(entry, member, on(1, { userId: member.id, text: "late" }))).status).toBe(409);
+    expect((await call(entry, member, on(1, { userId: member.id, text: "better" }))).status).toBe(200); // until it is completed
   });
 
   it("the mentor sends it back with a reason, then accepts with marks in range", async () => {
@@ -117,7 +117,7 @@ describe("reviews", () => {
     await db.review.update({ where: { teamId_number: { teamId, number: 1 } }, data: { status: "completed" } });
   });
 
-  it("review files never replace the signed form, and the admin cannot read them", async () => {
+  it("review files never replace the signed form, and another department's admin cannot read them", async () => {
     process.env.R2_ENDPOINT = "http://localhost:1";
     process.env.R2_BUCKET = process.env.R2_ACCESS_KEY_ID = process.env.R2_SECRET_ACCESS_KEY = "test";
     const contribution = await db.contribution.findFirstOrThrow({ where: { userId: leader.id, review: { teamId, number: 2 } } });
@@ -126,7 +126,8 @@ describe("reviews", () => {
     const started = await call(startUpload, leader, file);
     expect(started.status).toBe(201);
     await db.upload.update({ where: { id: started.body.id }, data: { ready: true } });
-    await expect(fileUrl(await viewerOf(admin), started.body.id)).rejects.toThrow("not found");
+    const elsewhere = await (await createWorld()).addAdmin();
+    await expect(fileUrl(await viewerOf(elsewhere), started.body.id)).rejects.toThrow("not found");
     expect(await db.upload.count({ where: { teamId, topicId: null, contributionId: null } })).toBe(1);
   });
 
@@ -134,7 +135,7 @@ describe("reviews", () => {
     expect((await call(sendChat, mentor, { teamId, body: "Well done" })).status).toBe(201);
     const { cycleId } = await db.team.findUniqueOrThrow({ where: { id: teamId } });
     expect((await call(newCycle, admin, { close: cycleId })).status).toBe(200);
-    expect((await reviewPage(await viewerOf(mentor), teamId)).reviews).toHaveLength(2);
+    expect((await reviewPage(await viewerOf(mentor), teamId)).reviews).toHaveLength(3);
     expect((await call(sendChat, mentor, { teamId, body: "late" })).body.error).toBe("This batch is closed");
     expect((await call(sendChat, leader, { teamId, body: "late" })).body.error).toBe("This batch is closed");
   });

@@ -15,6 +15,7 @@ export function ApiForm({
   label,
   confirm,
   done = "Saved",
+  goTo,
   variant,
   compact,
   disabled,
@@ -25,6 +26,7 @@ export function ApiForm({
   label: string;
   confirm?: string;
   done?: string;
+  goTo?: string; // where to go once it worked, when this page stops existing
   variant?: "default" | "outline" | "destructive" | "ghost";
   compact?: boolean;
   disabled?: boolean;
@@ -55,6 +57,7 @@ export function ApiForm({
     try {
       const response = await fetch(url, { method: "POST", headers: jsonHeaders(), body: JSON.stringify(body) });
       if (response.ok) toasts.add({ title: done });
+      if (response.ok && goTo) return router.push(goTo);
       else setError((await response.json().catch(() => null))?.error ?? "Something went wrong. Try again.");
       startRefresh(() => router.refresh());
     } catch {

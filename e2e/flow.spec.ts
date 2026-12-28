@@ -89,7 +89,7 @@ test("invite before sign-up, rank, start, reject, accept, and a manual match", a
 
   await office.getByRole("link", { name: "Teams", exact: true }).click();
   const card = office.getByTestId(`team-${soloCode}`);
-  await card.getByLabel("Mentor").selectOption({ label: `${m3.name} (0/3)` });
+  await card.getByLabel("Mentor").selectOption({ label: `${m3.name} (0/3 taken, 0 ranked first)` });
   await card.getByRole("button", { name: "Match manually" }).click();
   await yes(office);
   await expect(card.getByText(`Mentor: ${m3.name} (manual)`)).toBeVisible();

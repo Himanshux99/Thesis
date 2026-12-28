@@ -9,6 +9,7 @@ import { getCycle } from "@/modules/allocation";
 import type { Viewer } from "@/modules/auth/guard";
 import { pageViewer } from "@/modules/auth/page-viewer";
 import { markingOf } from "@/modules/reviews/marking";
+import { reviewName } from "@/modules/workflow/forms";
 import { listCycles, listDivisions, listDomains } from "@/modules/workflow/cycle";
 
 export default async function CyclePage() {
@@ -86,8 +87,8 @@ async function Settings({ viewer }: { viewer: Viewer }) {
   const [cycle, domains, divisions] = await Promise.all([getCycle(viewer), listDomains(viewer), listDivisions(viewer)]);
   const marking = markingOf(cycle);
   const lists = [
-    { list: "domain", title: "Domains", items: domains.map((d) => ({ value: d.id, name: d.name })) },
-    { list: "division", title: "Divisions", items: divisions.map((d) => ({ value: d.name, name: d.name })) },
+    { list: "domain", title: "Domains", items: domains.map((d) => ({ value: d.id, name: d.name, domain: d })) },
+    { list: "division", title: "Divisions", items: divisions.map((d) => ({ value: d.name, name: d.name, domain: undefined })) },
   ];
   return (
     <div className="grid items-start gap-4 md:gap-6 lg:grid-cols-2">
@@ -96,7 +97,11 @@ async function Settings({ viewer }: { viewer: Viewer }) {
             {!items.length && <p className="text-muted-foreground">No {title.toLowerCase()} yet. Students need them, so add the first below.</p>}
             {items.map((item) => (
               <div key={item.value} className="flex items-center justify-between gap-2 border-b pb-2">
-                <span className="min-w-0 break-words">{item.name}</span>
+                <span className="min-w-0 break-words">
+                  <span>{item.name}</span> {item.domain && !item.domain.active && <Status>Inactive</Status>}
+                  {item.domain && <span className="block text-xs text-muted-foreground">Chosen by {item.domain._count.teams} teams</span>}
+                  {item.domain && <Manage id={item.value} name={item.name} active={item.domain.active} />}
+                </span>
                 <ApiForm url="/api/admin/lists" label="Remove" variant="ghost" compact done="Removed" confirm={`Remove ${item.name}?`}>
                   <input type="hidden" name="list" value={list} />
                   <input type="hidden" name="action" value="remove" />
@@ -113,9 +118,9 @@ async function Settings({ viewer }: { viewer: Viewer }) {
         </Panel>
       ))}
 
-      {(["1", "2"] as const).map((review) => (
-        <Panel key={review} title={`Review ${review} marking`}>
-            <ApiForm key={JSON.stringify(marking[review])} url="/api/admin/marking" label={`Save Review ${review} marking`} done="Marking saved">
+      {(["1", "2", "3"] as const).map((review) => (
+        <Panel key={review} title={`${reviewName(Number(review))} marking`}>
+            <ApiForm key={JSON.stringify(marking[review])} url="/api/admin/marking" label={`Save ${reviewName(Number(review))} marking`} done="Marking saved">
               <input type="hidden" name="review" value={review} />
               <Label htmlFor={`marking-${review}`}>One per line, as Name: maximum</Label>
               <Textarea
@@ -129,5 +134,29 @@ async function Settings({ viewer }: { viewer: Viewer }) {
         </Panel>
       ))}
     </div>
+  );
+}
+
+function Manage({ id, name, active }: { id: string; name: string; active: boolean }) {
+  const hidden = (action: string) => (
+    <>
+      <input type="hidden" name="list" value="domain" />
+      <input type="hidden" name="action" value={action} />
+      <input type="hidden" name="value" value={id} />
+    </>
+  );
+  return (
+    <details>
+      <summary className="cursor-pointer py-1 text-sm font-medium">Edit</summary>
+      <div className="flex flex-col gap-2">
+        <ApiForm key={name} url="/api/admin/lists" label="Rename" variant="outline" compact done="Renamed">
+          {hidden("rename")}
+          <Input name="name" aria-label={`New name for ${name}`} defaultValue={name} required maxLength={100} />
+        </ApiForm>
+        <ApiForm key={String(active)} url="/api/admin/lists" label={active ? "Deactivate" : "Activate"} variant="outline" compact done="Saved">
+          {hidden(active ? "deactivate" : "activate")}
+        </ApiForm>
+      </div>
+    </details>
   );
 }

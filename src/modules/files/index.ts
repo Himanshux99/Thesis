@@ -6,7 +6,7 @@ import { HttpError, type Viewer } from "@/modules/auth/guard";
 import { assertReviewOpen, type ReviewNumber } from "@/modules/reviews";
 import { assertOpen, changed, editableTopic, record } from "@/modules/topics";
 import { teamAccess, withTeam, type AccessTeam } from "@/modules/topics/access";
-import { MAX_FILES } from "./rules";
+import { ARCHIVE_TYPES, MAX_FILES } from "./rules";
 import { downloadUrl, remove, stored, uploadUrl } from "./storage";
 
 // An upload that was started but never finished stops counting once its URL has long expired.
@@ -14,8 +14,8 @@ const PENDING_MS = 10 * 60_000;
 
 const tooMany = () => new HttpError(409, `At most ${MAX_FILES} files`);
 
-// Where a file hangs: a topic, a review entry, or neither (the signed approval form).
-type Target = { topicId: string | null; contributionId: string | null };
+// Where a file hangs: a topic, a review entry, the team's project files, or none of these (the signed approval form).
+type Target = { topicId: string | null; contributionId: string | null; project: boolean };
 
 // Review files: the entry's owner or the leader, while the review is open.
 async function assertEntry(tx: Prisma.TransactionClient, viewer: Viewer, team: AccessTeam, contributionId: string) {
@@ -30,14 +30,20 @@ async function assertEntry(tx: Prisma.TransactionClient, viewer: Viewer, team: A
   }
 }
 
-async function assertCanUpload(tx: Prisma.TransactionClient, viewer: Viewer, team: AccessTeam, { topicId, contributionId }: Target) {
-  if (contributionId) {
+function assertLeader(viewer: Viewer, team: AccessTeam, what: string) {
+  if (team.leaderId !== viewer.user.id) throw new HttpError(403, `Only the team leader can ${what}`);
+}
+
+async function assertCanUpload(tx: Prisma.TransactionClient, viewer: Viewer, team: AccessTeam, { topicId, contributionId, project }: Target) {
+  if (project) {
+    assertLeader(viewer, team, "upload project files");
+  } else if (contributionId) {
     await assertEntry(tx, viewer, team, contributionId);
   } else if (topicId) {
     await assertOpen(tx, viewer, team.id);
     await editableTopic(tx, team.id, topicId);
   } else {
-    if (team.leaderId !== viewer.user.id) throw new HttpError(403, "Only the team leader can upload the signed form");
+    assertLeader(viewer, team, "upload the signed form");
     if (!(await tx.topic.count({ where: { teamId: team.id, status: "approved" } }))) {
       throw new HttpError(409, "A topic must be approved first");
     }
@@ -46,19 +52,20 @@ async function assertCanUpload(tx: Prisma.TransactionClient, viewer: Viewer, tea
 
 export async function startUpload(
   viewer: Viewer,
-  { teamId, topicId, contributionId, name, type, size }: Target & { teamId: string; name: string; type: string; size: number },
+  { teamId, topicId, contributionId, project, name, type, size }: Target & { teamId: string; name: string; type: string; size: number },
 ) {
-  if (topicId && contributionId) throw new HttpError(400, "Invalid request");
+  if ([topicId, contributionId, project].filter(Boolean).length > 1) throw new HttpError(400, "Invalid request");
+  if (!project && Object.values(ARCHIVE_TYPES).includes(type)) throw new HttpError(400, "ZIP and RAR files go under project files");
   const key = `${teamId}/${randomUUID()}`;
   const url = await uploadUrl(key, type, size);
   const { id } = await withTeam(viewer, teamId, async (tx, team) => {
-    await assertCanUpload(tx, viewer, team, { topicId, contributionId });
-    if (topicId || contributionId) {
+    await assertCanUpload(tx, viewer, team, { topicId, contributionId, project });
+    if (topicId || contributionId || project) {
       const since = new Date(Date.now() - PENDING_MS);
-      const used = await tx.upload.count({ where: { teamId, topicId, contributionId, OR: [{ ready: true }, { createdAt: { gt: since } }] } });
+      const used = await tx.upload.count({ where: { teamId, topicId, contributionId, project, OR: [{ ready: true }, { createdAt: { gt: since } }] } });
       if (used >= MAX_FILES) throw tooMany();
     }
-    return tx.upload.create({ data: { teamId, topicId, contributionId, key, name, type, size } });
+    return tx.upload.create({ data: { teamId, topicId, contributionId, project, key, name, type, size } });
   });
   return { id, url };
 }
@@ -73,8 +80,8 @@ async function findUpload({ scope }: Viewer, id: string) {
 // Called after the browser's PUT. Trusts what storage holds, not what the browser claimed.
 export async function finishUpload(viewer: Viewer, id: string) {
   const upload = await findUpload(viewer, id);
-  const { teamId, topicId, contributionId, key, name } = upload;
-  const signedForm = !topicId && !contributionId;
+  const { teamId, topicId, contributionId, project, key, name } = upload;
+  const signedForm = !topicId && !contributionId && !project;
   await teamAccess(viewer, teamId);
   const found = await stored(key);
   if (!found) throw new HttpError(409, "The file did not arrive. Try again");
@@ -83,11 +90,11 @@ export async function finishUpload(viewer: Viewer, id: string) {
     throw new HttpError(400, "The uploaded file does not match");
   }
   const replaced = await withTeam(viewer, teamId, async (tx, team) => {
-    await assertCanUpload(tx, viewer, team, { topicId, contributionId });
+    await assertCanUpload(tx, viewer, team, { topicId, contributionId, project });
     // Rechecked here: an upload that stopped counting while pending could otherwise be finished as a sixth.
-    if (!signedForm && (await tx.upload.count({ where: { teamId, topicId, contributionId, ready: true } })) >= MAX_FILES) throw tooMany();
+    if (!signedForm && (await tx.upload.count({ where: { teamId, topicId, contributionId, project, ready: true } })) >= MAX_FILES) throw tooMany();
     const old = signedForm
-      ? await tx.upload.findFirst({ where: { teamId, topicId: null, contributionId: null, ready: true, id: { not: id } } })
+      ? await tx.upload.findFirst({ where: { teamId, topicId: null, contributionId: null, project: false, ready: true, id: { not: id } } })
       : null;
     if (old) await tx.upload.delete({ where: { id: old.id } });
     const { count } = await tx.upload.updateMany({ where: { id, ready: false }, data: { ready: true } });
@@ -110,8 +117,14 @@ async function discard({ id, key }: Upload) {
 
 export async function removeAttachment(viewer: Viewer, id: string) {
   const upload = await findUpload(viewer, id);
-  const { teamId, topicId, contributionId, name, key } = upload;
+  const { teamId, topicId, contributionId, project, name, key } = upload;
   await withTeam(viewer, teamId, async (tx, team) => {
+    if (project) {
+      assertLeader(viewer, team, "remove project files");
+      await tx.upload.delete({ where: { id } });
+      await audit(tx, team.cycleId, viewer.user.id, "projectFile.removed", { teamId, name });
+      return;
+    }
     if (contributionId) {
       await assertEntry(tx, viewer, team, contributionId);
       await tx.upload.delete({ where: { id } });
@@ -127,12 +140,12 @@ export async function removeAttachment(viewer: Viewer, id: string) {
   await remove(key);
 }
 
-// The team and its mentor read every file; the department admin reads only the signed form.
+// The team, its mentor and the department admin read every file.
 export async function fileUrl(viewer: Viewer, id: string) {
   const upload = await findUpload(viewer, id);
   if (!upload.ready) throw new HttpError(404, "File not found");
-  const signedForm = !upload.topicId && !upload.contributionId;
-  // Anyone else, including an admin who mentors this team, needs team access.
+  const signedForm = !upload.topicId && !upload.contributionId && !upload.project;
+  // The admin keeps the signed form even after the team loses its mentor.
   if (!(signedForm && viewer.user.role === "super_admin")) await teamAccess(viewer, upload.teamId);
   return downloadUrl(upload.key, upload.name);
 }

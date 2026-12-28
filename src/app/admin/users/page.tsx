@@ -102,7 +102,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                           <input type="hidden" name="action" value="expertise" />
                           <fieldset className="flex flex-col gap-2">
                             <legend className="mb-2 font-medium">Domains of expertise</legend>
-                            {domains.map((d) => (
+                            {domains.filter((d) => d.active || user.expertise.some((e) => e.id === d.id)).map((d) => (
                               <label key={d.id} className={CHECK_ROW}>
                                 <input
                                   type="checkbox"

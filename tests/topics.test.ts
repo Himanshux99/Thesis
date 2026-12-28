@@ -165,7 +165,8 @@ describe("files and chat", () => {
     storage.objects.delete(`/test/${late.key}`);
 
     for (const who of [t.member, t.mentor]) expect((await get(who, first.id)).status).toBe(302);
-    for (const who of [t.outsider, t.other, t.admin]) expect((await get(who, first.id)).status).toBe(404);
+    for (const who of [t.outsider, t.other]) expect((await get(who, first.id)).status).toBe(404);
+    expect((await get(t.admin, first.id)).status).toBe(302);
 
     expect((await call(removeFile, t.outsider, {}, first.id)).status).toBe(404);
     expect((await call(removeFile, t.member, {}, first.id)).status).toBe(200);
@@ -196,7 +197,8 @@ describe("files and chat", () => {
       expect((await call(sendChat, who, message)).status).toBe(404);
       expect((await call(listChat, who, { teamId: t.teamId })).status).toBe(404);
     }
-    expect((await call(listChat, t.admin, { teamId: t.teamId })).status).toBe(403);
+    expect((await call(listChat, t.admin, { teamId: t.teamId })).status).toBe(200);
+    expect((await call(listChat, await (await createWorld()).addAdmin(), { teamId: t.teamId })).status).toBe(404);
     expect((await call(sendChat, null, message)).status).toBe(401);
     const { body } = await call(listChat, t.mentor, { teamId: t.teamId });
     expect(body.messages.map((m: { body: string; mine: boolean }) => [m.body, m.mine])).toEqual([["Hello", false], ["Hi", true]]);

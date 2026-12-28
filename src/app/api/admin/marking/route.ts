@@ -25,7 +25,7 @@ const categories = z
   );
 
 export const POST = (request: Request) =>
-  handle(request, "super_admin", z.strictObject({ review: z.enum(["1", "2"]), categories }), async (viewer, body) => {
+  handle(request, "super_admin", z.strictObject({ review: z.enum(["1", "2", "3"]), categories }), async (viewer, body) => {
     await saveMarking(viewer, body.review, body.categories);
     return {};
   });

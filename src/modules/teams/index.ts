@@ -128,7 +128,9 @@ export async function saveDomains(viewer: Viewer, domainIds: string[]) {
     // A locked team chooses once, so that choice must be complete.
     const { minDomains } = await tx.cycle.findUniqueOrThrow({ where: { id: now.cycleId } });
     if (now.lockedAt && ids.length < minDomains) throw new HttpError(409, `Choose at least ${minDomains} domains`);
-    const known = await tx.domain.count({ where: { id: { in: ids }, departmentId: viewer.scope.departmentId } });
+    // A domain deactivated after the team chose it may stay chosen.
+    const usable = { OR: [{ active: true }, { id: { in: now.domains.map((d) => d.id) } }] };
+    const known = await tx.domain.count({ where: { id: { in: ids }, departmentId: viewer.scope.departmentId, ...usable } });
     if (known !== ids.length) throw new HttpError(404, "Domain not found");
     await tx.team.update({ where: { id: team.id }, data: { domains: { set: ids.map((id) => ({ id })) } } });
   });

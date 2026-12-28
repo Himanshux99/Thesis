@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 
 const ICONS: Record<string, typeof BellIcon> = {
   "/admin": UsersRoundIcon,
+  "/admin/mentors": GraduationCapIcon,
   "/admin/timeline": CalendarClockIcon,
   "/admin/cycle": CalendarCogIcon,
   "/admin/users": UsersIcon,

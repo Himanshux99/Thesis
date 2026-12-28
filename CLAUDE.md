@@ -1,6 +1,6 @@
 # Project Hub
 
-Final-year project management site: teams, mentor allocation, topic approval, two reviews.
+Final-year project management site: teams, mentor allocation, topic approval, two reviews and a final review.
 
 - Plan and milestones: `docs/PLAN.md` (tick a box only when its checks pass)
 - Requirements: `Project Hub — PRD & Technical Design.md`, `Decision Docs/`

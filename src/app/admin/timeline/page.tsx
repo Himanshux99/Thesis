@@ -156,6 +156,37 @@ export default async function TimelinePage() {
             </fieldset>
           </div>
         </ApiForm>
+        <details className="border-t pt-3">
+          <summary className="cursor-pointer py-1 font-medium">Withdraw or delete the mentor form</summary>
+          <div className="flex flex-col gap-3 pt-2">
+            {started && (
+              <>
+                <p className="text-muted-foreground">
+                  Withdraw cancels the requests still waiting. Rankings and accepted matches stay, so you can change the mentors and start again.
+                </p>
+                <ApiForm
+                  url="/api/admin/reset"
+                  label="Withdraw form"
+                  variant="outline"
+                  done="Form withdrawn"
+                  confirm="Withdraw the mentor form? Waiting requests are cancelled."
+                >
+                  <input type="hidden" name="mode" value="withdraw" />
+                </ApiForm>
+              </>
+            )}
+            <p className="text-muted-foreground">Delete also removes every ranking and every accepted match in this batch.</p>
+            <ApiForm
+              url="/api/admin/reset"
+              label="Delete form and matches"
+              variant="destructive"
+              done="Form and matches deleted"
+              confirm={`Delete the mentor form for ${cycle.name}? All rankings and ${mentors.reduce((sum, m) => sum + m.taken, 0)} accepted matches are removed. This cannot be undone.`}
+            >
+              <input type="hidden" name="mode" value="delete" />
+            </ApiForm>
+          </div>
+        </details>
         {!started && (
           <div className="flex flex-col gap-2 border-t pt-3">
             <p className="text-muted-foreground">Save the settings first. Starting closes team rankings and cannot be undone.</p>

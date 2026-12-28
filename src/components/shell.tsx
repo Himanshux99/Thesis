@@ -1,4 +1,5 @@
 import { LockIcon } from "lucide-react";
+import Link from "next/link";
 import { Fragment } from "react";
 import { hasRole, type Viewer } from "@/modules/auth/guard";
 import { unreadCount } from "@/modules/notifications";
@@ -9,6 +10,7 @@ import { Nav } from "./nav";
 
 const ADMIN_LINKS = [
   ["/admin", "Teams"],
+  ["/admin/mentors", "Mentors"],
   ["/admin/timeline", "Forms & timeline"],
   ["/admin/cycle", "Batches"],
   ["/admin/users", "Users"],
@@ -43,7 +45,9 @@ export function Shell({
       account={
         <>
           {viewer.batches.length > 1 && <BatchSwitcher batches={viewer.batches} value={viewer.scope.cycleId} />}
-          <p className="max-w-32 truncate text-sm font-medium md:max-w-none md:px-1">{user.name}</p>
+          <Link href="/account" title="Your account" className="max-w-32 truncate text-sm font-medium underline underline-offset-4 md:max-w-none md:px-1">
+            {user.name}
+          </Link>
           <LogOut />
         </>
       }

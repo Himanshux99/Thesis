@@ -1,5 +1,6 @@
 import { ApiForm } from "@/components/api-form";
 import { Panel, Status, type Tone } from "@/components/blocks";
+import { MeetLink } from "@/components/meet-link";
 import { Upload } from "@/components/topics/upload";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -7,6 +8,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { showTime } from "@/lib/time";
 import type { Viewer } from "@/modules/auth/guard";
 import type { reviewPage } from "@/modules/reviews";
+import { CHOICES } from "@/modules/reviews/marking";
+import { reviewName } from "@/modules/workflow/forms";
 
 type Data = Awaited<ReturnType<typeof reviewPage>>;
 type Review = Data["reviews"][number];
@@ -23,7 +26,7 @@ const statusTone: Record<keyof typeof statusText, Tone> = { in_progress: "neutra
 
 export function ReviewsView({ data, viewer }: { data: Data; viewer: Viewer }) {
   return data.reviews.map((review) => (
-    <Panel key={review.number} data-testid={`review-${review.number}`} title={`Review ${review.number}`}>
+    <Panel key={review.number} data-testid={`review-${review.number}`} title={reviewName(review.number)}>
       <Body data={data} viewer={viewer} review={review} />
     </Panel>
   ));
@@ -38,7 +41,8 @@ function Body({ data, viewer, review }: Props) {
   if (!row && (form.state === "closed" || blocker)) {
     return <p className="text-muted-foreground">{form.state === "closed" ? "Not released yet. You will get a notification when the admin opens it." : blocker}</p>;
   }
-  const canEdit = isStudent && !viewer.readOnly && data.team.cycle.active && form.state === "open" && !blocker && !frozen;
+  // A submitted review can still be improved, until the mentor completes it.
+  const canEdit = isStudent && !viewer.readOnly && data.team.cycle.active && form.state === "open" && !blocker && status !== "completed";
   const allWritten = data.members.every((m) => row?.contributions.some((c) => c.userId === m.userId));
 
   return (
@@ -51,6 +55,8 @@ function Body({ data, viewer, review }: Props) {
       )}
       {status === "rejected" && <p className="break-words">Reason: {row!.reason}</p>}
       {row?.completion != null && <p>Project completion: {row.completion}%</p>}
+      {row?.feedback && <p className="break-words whitespace-pre-wrap">Mentor&apos;s comment: {row.feedback}</p>}
+      {row && <MeetLink url={row.meetLink} teamId={data.team.id} number={number} canSet={isLeader && data.team.cycle.active && !viewer.readOnly} />}
 
       {data.members.map((member) => {
         const entry = row?.contributions.find((c) => c.userId === member.userId);
@@ -87,7 +93,7 @@ function Body({ data, viewer, review }: Props) {
       })}
 
       {canEdit && isLeader && (
-        <ApiForm url="/api/reviews/submit" label={`Submit Review ${number}`} done="Review submitted" confirm="Submit this review to your mentor?">
+        <ApiForm url="/api/reviews/submit" label={`${status === "submitted" ? "Resubmit" : "Submit"} ${reviewName(number)}`} done="Review submitted" confirm="Submit this review to your mentor?">
           <input type="hidden" name="teamId" value={data.team.id} />
           <input type="hidden" name="number" value={number} />
           <Label htmlFor={`completion-${number}`}>Project completion, %</Label>
@@ -109,6 +115,15 @@ function Body({ data, viewer, review }: Props) {
         ) : (
           <p className="text-sm">Your leader can ask for an extension.</p>
         ))}
+
+      {!isStudent && data.team.cycle.active && status === "submitted" && (
+        <ApiForm key={row!.feedback} url="/api/reviews/feedback" label="Send comment" variant="outline" done="Comment sent" className="border-t pt-3">
+          <input type="hidden" name="teamId" value={data.team.id} />
+          <input type="hidden" name="number" value={number} />
+          <Label htmlFor={`comment-${number}`}>Comment without sending back</Label>
+          <Textarea id={`comment-${number}`} name="feedback" required maxLength={2000} defaultValue={row!.feedback ?? ""} />
+        </ApiForm>
+      )}
 
       {status === "completed" && <Marks data={data} viewer={viewer} review={review} />}
 
@@ -146,6 +161,12 @@ function Marks({ data, review }: Props) {
           Domain: {row.domain}. Quality grade: {row.qualityGrade}. Nature: {row.nature}.
         </p>
       )}
+      {(row.category || row.projectType) && (
+        <p className="break-words text-sm">
+          Category: {row.category ?? "not given"}. Project type: {row.projectType ?? "not given"}.
+        </p>
+      )}
+      {row.remarks && <p className="break-words text-sm whitespace-pre-wrap">Remarks: {row.remarks}</p>}
       {data.members.map((member) => {
         const marks = row.marks.find((m) => m.userId === member.userId)?.marks as Record<string, number> | undefined;
         if (!marks) return null;
@@ -168,17 +189,28 @@ function Marks({ data, review }: Props) {
 function Evaluate({ data, review }: Props) {
   const { number, categories } = review;
   const row = review.data!;
-  const text = (name: "domain" | "qualityGrade" | "nature", label: string, fallback = "") => (
+  const text = (name: keyof typeof CHOICES, label: string, fallback = "", required = true) => (
     <>
       <Label htmlFor={`${name}-${number}`}>{label}</Label>
-      <Input id={`${name}-${number}`} name={name} required maxLength={100} defaultValue={row[name] ?? fallback} />
+      <Input id={`${name}-${number}`} name={name} list={`${name}-${number}-choices`} required={required} maxLength={100} defaultValue={row[name] ?? fallback} />
+      <datalist id={`${name}-${number}-choices`}>
+        {CHOICES[name].map((choice) => (
+          <option key={choice} value={choice} />
+        ))}
+      </datalist>
     </>
   );
   return (
     <ApiForm url="/api/reviews/evaluate" label="Accept and save marks" done="Marks saved" confirm="Save these marks?">
       <input type="hidden" name="teamId" value={data.team.id} />
       <input type="hidden" name="number" value={number} />
-      {number === 2 && (
+      {number === 1 && (
+        <>
+          {text("category", "Category of project", "", false)}
+          {text("projectType", "Project type", "", false)}
+        </>
+      )}
+      {number > 1 && (
         <>
           <p className="break-words text-sm">
             {new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium" })}. Division{" "}
@@ -212,6 +244,8 @@ function Evaluate({ data, review }: Props) {
           </fieldset>
         );
       })}
+      <Label htmlFor={`remarks-${number}`}>Remarks (optional)</Label>
+      <Textarea id={`remarks-${number}`} name="remarks" maxLength={2000} defaultValue={row.remarks ?? ""} />
     </ApiForm>
   );
 }

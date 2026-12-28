@@ -1,10 +1,11 @@
 import { db } from "@/lib/db";
+import { notifyTeam } from "@/modules/notifications";
 import { HttpError, type Viewer } from "@/modules/auth/guard";
 import { announce } from "@/modules/notifications/allocation";
 import { getLedTeam, needsApproval } from "@/modules/teams";
 import { membersAsOf, pastIn } from "@/modules/users/history";
 import { close, isFull, settle } from "./engine";
-import { advanceExpired, loadState, saveState, statuses, withCycle, type Tx } from "./store";
+import { advanceExpired, audit, loadState, saveState, statuses, withCycle, type Tx } from "./store";
 
 export { advanceExpired };
 
@@ -33,6 +34,8 @@ export async function listRequests({ user, scope }: Viewer) {
       team: {
         include: {
           members: { include: { user: { select: { id: true, name: true, division: true, rollNumber: true, past: pastIn(scope.cycleId) } } } },
+          topics: { where: { status: "approved" }, select: { title: true } },
+          reviews: { select: { number: true, status: true } },
         },
       },
     },
@@ -64,15 +67,18 @@ export async function savePreferences(viewer: Viewer, mentorIds: string[]) {
   });
 }
 
-async function openRequest(tx: Tx, { user, scope }: Viewer, requestId: string) {
-  const request = await tx.allocationRequest.findFirst({ where: { id: requestId, mentorId: user.id, ...scope } });
+// A mentor reaches their own requests; the admin any in the department.
+const own = ({ user }: Viewer) => (user.role === "super_admin" ? {} : { mentorId: user.id });
+
+async function openRequest(tx: Tx, viewer: Viewer, requestId: string) {
+  const request = await tx.allocationRequest.findFirst({ where: { id: requestId, ...own(viewer), ...viewer.scope } });
   if (!request) throw new HttpError(404, "Request not found");
   if (request.status !== "pending") throw new HttpError(409, "This request is no longer open");
   return request;
 }
 
 export async function decide(viewer: Viewer, requestId: string, decision: "accept" | "reject") {
-  const { user, scope } = viewer;
+  const { scope, user } = viewer;
   await advanceExpired(scope);
   const moved = await withCycle(scope.cycleId, async (tx, cycle) => {
     await openRequest(tx, viewer, requestId);
@@ -83,10 +89,11 @@ export async function decide(viewer: Viewer, requestId: string, decision: "accep
     const now = new Date();
     if (state.deadlines[request.round - 1] < now) throw new HttpError(409, "The deadline for this request has passed");
     if (decision === "accept") {
-      if (isFull(state, user.id)) throw new HttpError(409, "You have no free slot");
+      const { mentorId } = request;
+      if (isFull(state, mentorId)) throw new HttpError(409, mentorId === user.id ? "You have no free slot" : "That mentor has no free slot");
       request.status = "accepted";
       request.decidedAt = now;
-      state.accepted.set(user.id, (state.accepted.get(user.id) ?? 0) + 1);
+      state.accepted.set(mentorId, (state.accepted.get(mentorId) ?? 0) + 1);
     } else {
       close(state, request, "rejected", now);
     }
@@ -95,3 +102,40 @@ export async function decide(viewer: Viewer, requestId: string, decision: "accep
   });
   await announce(moved);
 }
+
+// Takes an accepted team off its mentor. It goes to its next choice if a round is still open, else to manual matching.
+export async function removeTeam(viewer: Viewer, teamId: string) {
+  const { user, scope } = viewer;
+  await advanceExpired(scope);
+  const moved = await withCycle(scope.cycleId, async (tx, cycle) => {
+    const found = await tx.allocationRequest.findFirst({ where: { teamId, status: "accepted", ...own(viewer), ...scope } });
+    if (!found) throw new HttpError(404, "Team not found");
+    const now = new Date();
+    await audit(tx, cycle.id, user.id, "match.removed", { teamId, mentorId: found.mentorId });
+    if (!cycle.allocationStartedAt) {
+      await tx.allocationRequest.update({ where: { id: found.id }, data: { status: "cancelled", decidedAt: now } });
+      return [];
+    }
+    const state = await loadState(tx, cycle);
+    const before = statuses(state);
+    const { id, mentorId, rank, round, decidedAt } = found;
+    const request = { id, teamId, mentorId, rank, round, decidedAt, status: "accepted" as const };
+    before.set(id, "accepted");
+    state.requests.push(request);
+    state.accepted.set(mentorId, state.accepted.get(mentorId)! - 1);
+    close(state, state.requests[state.requests.length - 1], "rejected", now);
+    state.requests.find((r) => r.id === id)!.status = "cancelled"; // nobody declined it
+    settle(state, now);
+    return saveState(tx, scope, state, before, user.id);
+  });
+  await announce(moved);
+  await notifyTeam(teamId, "You no longer have your mentor", { link: "/student", email: true });
+}
+
+// The requests of this mentor that ended without a match.
+export const listClosedRequests = ({ user, scope }: Viewer) =>
+  db.allocationRequest.findMany({
+    where: { ...scope, mentorId: user.id, status: { in: ["rejected", "expired", "cancelled"] } },
+    select: { id: true, status: true, team: { select: { code: true, groupId: true } } },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+  });

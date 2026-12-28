@@ -143,13 +143,39 @@ export async function adminOverview({ scope }: Viewer) {
       id: true,
       name: true,
       published: { where: { cycleId: scope.cycleId } },
-      requests: { where: { cycleId: scope.cycleId, status: "accepted" }, select: { id: true } },
+      requests: { where: { cycleId: scope.cycleId }, select: { status: true } },
     },
     orderBy: { name: "asc" },
   });
-  const [teams, mentors] = await Promise.all([teamRows, mentorRows]);
+  const choiceRows = db.mentorPreference.findMany({ where: { team: scope }, select: { mentorId: true, rank: true } });
+  const [teams, mentors, choices] = await Promise.all([teamRows, mentorRows, choiceRows]);
   return {
     teams: teams.map((t) => ({ ...t, members: membersAsOf(t.members) })),
-    mentors: mentors.map((m) => ({ id: m.id, name: m.name, published: m.published.length > 0, taken: m.requests.length })),
+    mentors: mentors.map((m) => ({
+      id: m.id,
+      name: m.name,
+      published: m.published.length > 0,
+      taken: m.requests.filter((r) => r.status === "accepted").length,
+      declined: m.requests.filter((r) => r.status === "rejected" || r.status === "expired").length,
+      first: choices.filter((c) => c.mentorId === m.id && c.rank === 1).length,
+      ranked: choices.filter((c) => c.mentorId === m.id).length,
+    })),
   };
+}
+
+// Withdrawing takes allocation back to before the start, keeping rankings and matches, so mentors can be
+// changed and it can be started again. Deleting also removes every ranking and match.
+export async function resetAllocation({ user, scope }: Viewer, mode: "withdraw" | "delete") {
+  await withCycle(scope.cycleId, async (tx, cycle) => {
+    if (mode === "withdraw" && !cycle.allocationStartedAt) throw new HttpError(409, "Allocation has not started");
+    const cycleId = cycle.id;
+    const closing = mode === "delete" ? (["pending", "accepted"] as const) : (["pending"] as const);
+    const { count } = await tx.allocationRequest.updateMany({
+      where: { cycleId, status: { in: [...closing] } },
+      data: { status: "cancelled", decidedAt: new Date() },
+    });
+    if (mode === "delete") await tx.mentorPreference.deleteMany({ where: { team: { cycleId } } });
+    await tx.cycle.update({ where: { id: cycleId }, data: { allocationStartedAt: null } });
+    await audit(tx, cycleId, user.id, `allocation.${mode}`, { closed: count });
+  });
 }

@@ -5,6 +5,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
+import { MeetLink } from "@/components/meet-link";
+import { MAX_FILES } from "@/modules/files/rules";
+import { REVIEWS, reviewName } from "@/modules/workflow/forms";
 import { showTime } from "@/lib/time";
 import type { Viewer } from "@/modules/auth/guard";
 import type { topicPage } from "@/modules/topics";
@@ -51,6 +54,10 @@ export function TopicsView({ data, viewer }: { data: Data; viewer: Viewer }) {
       >
           <p className="break-words text-sm">{data.members.join(", ")}</p>
           <p className="break-words text-sm">Mentor: {data.mentor}</p>
+          <MeetLink url={team.meetLink} teamId={team.id} canSet={isLeader && team.cycle.active} />
+          <a href="/topic-approval-form.docx" download className="w-fit text-sm font-medium underline underline-offset-4">
+            Download the blank topic approval form
+          </a>
           {!approved && (
             <p className="font-medium">
               {form.state === "closed" && "Topic submission is not open."}
@@ -99,10 +106,18 @@ export function TopicsView({ data, viewer }: { data: Data; viewer: Viewer }) {
         </Panel>
       )}
 
+      <ProjectFiles data={data} canEdit={isLeader && team.cycle.active && !viewer.readOnly} />
       </div>
 
       <Panel title="Chat" className="lg:sticky lg:top-6">
-        <Chat teamId={team.id} />
+        <Chat
+          teamId={team.id}
+          threads={[
+            { value: "", label: "Team chat" },
+            ...topics.map((t) => ({ value: `topic:${t.id}`, label: `Topic: ${t.title}` })),
+            ...REVIEWS.map((n) => ({ value: `review:${n}`, label: reviewName(n) })),
+          ]}
+        />
       </Panel>
     </div>
   );
@@ -215,6 +230,26 @@ function Change({ data }: { data: unknown }) {
         {key} was: {String(before[key]) || "(empty)"}
       </span>
     ));
+}
+
+function ProjectFiles({ data, canEdit }: { data: Data; canEdit: boolean }) {
+  const { team, files } = data;
+  return (
+    <Panel title="Project files">
+      {!files.length && <p className="text-muted-foreground">No project files yet.{canEdit ? "" : " The team leader adds them."}</p>}
+      {files.map((file) => (
+        <div key={file.id} className="flex flex-col gap-1">
+          <FileLink id={file.id} name={file.name} />
+          {canEdit && (
+            <ApiForm url={`/api/files/${file.id}/remove`} label="Remove file" variant="ghost" compact done="File removed" confirm={`Remove ${file.name}?`} />
+          )}
+        </div>
+      ))}
+      {canEdit && files.length < MAX_FILES && (
+        <Upload id="project-file" label={`Add a project file (up to ${MAX_FILES}, 10 MB each)`} teamId={team.id} topicId={null} project />
+      )}
+    </Panel>
+  );
 }
 
 // After approval: the signed form (leader) and the GitHub link (any member).
