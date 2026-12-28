@@ -100,6 +100,17 @@ export const saveGithub = (viewer: Viewer, teamId: string, url: string) =>
     await audit(tx, team.cycleId, viewer.user.id, "github.saved", { teamId, before: team.githubUrl, after: url });
   });
 
+// Where the team stands on its topic, for the student home.
+export async function topicSummary(viewer: Viewer, teamId: string) {
+  await teamAccess(viewer, teamId);
+  const [topics, form, signed] = await Promise.all([
+    db.topic.findMany({ where: { teamId }, select: { title: true, status: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }),
+    formState("topic", teamId),
+    db.upload.count({ where: { teamId, topicId: null, contributionId: null, project: false, ready: true } }),
+  ]);
+  return { topics, form, signed: signed > 0 };
+}
+
 // Everything the topic pages of the team and its mentor show.
 export async function topicPage(viewer: Viewer, teamId: string) {
   const team = await teamAccess(viewer, teamId);

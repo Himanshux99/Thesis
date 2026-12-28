@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { toInput } from "../src/lib/time";
 import { createWorld, PASSWORD } from "../tests/world";
-import { fitsScreen, logIn, yes } from "./helpers";
+import { fitsScreen, go, logIn, yes } from "./helpers";
 
 test("invite before sign-up, rank, start, reject, accept, and a manual match", async ({ browser }) => {
   const w = await createWorld({ students: 3, mentors: 3 });
@@ -40,7 +40,7 @@ test("invite before sign-up, rank, start, reject, accept, and a manual match", a
   await expect(newcomer.getByTestId("team-code")).toHaveText(code);
 
   const office = await logIn(browser, admin.email);
-  await office.getByRole("link", { name: "Forms & timeline" }).click();
+  await go(office, "Forms & timeline");
   await office.getByLabel("Mentors each team ranks").fill("2");
   for (const [i, days] of [1, 2].entries()) {
     await office.getByLabel(`Round ${i + 1} ends`).fill(toInput(new Date(Date.now() + days * 86_400_000)));
@@ -67,10 +67,10 @@ test("invite before sign-up, rank, start, reject, accept, and a manual match", a
   await solo.getByRole("button", { name: "Create team" }).click();
   const soloCode = (await solo.getByTestId("team-code").innerText()).trim();
 
-  await office.getByRole("link", { name: "Teams", exact: true }).click();
+  await go(office, "Teams");
   await office.getByTestId(`team-${soloCode}`).getByRole("button", { name: "Approve team" }).click();
   await yes(office);
-  await office.getByRole("link", { name: "Forms & timeline" }).click();
+  await go(office, "Forms & timeline");
   await office.getByRole("button", { name: "Start allocation" }).click();
   await yes(office);
   await expect(office.getByText("Allocation started")).toBeVisible();
@@ -87,13 +87,13 @@ test("invite before sign-up, rank, start, reject, accept, and a manual match", a
   await expect(second.getByText("Accepted", { exact: true })).toBeVisible();
   await fitsScreen(second);
 
-  await office.getByRole("link", { name: "Teams", exact: true }).click();
+  await go(office, "Teams");
   const card = office.getByTestId(`team-${soloCode}`);
   await card.getByLabel("Mentor").selectOption({ label: `${m3.name} (0/3 taken, 0 ranked first)` });
   await card.getByRole("button", { name: "Match manually" }).click();
   await yes(office);
   await expect(card.getByText(`Mentor: ${m3.name} (manual)`)).toBeVisible();
-  await expect(office.getByText("Teams: 2 of 2 have a mentor")).toBeVisible();
+  await expect(office.getByText("2 of 2 have a mentor")).toBeVisible();
   await fitsScreen(office);
 
   // Results narrow as you type, with no button and without leaving the box.
@@ -106,7 +106,7 @@ test("invite before sign-up, rank, start, reject, accept, and a manual match", a
   await find.fill("");
   await expect(office.getByTestId(`team-${code}`)).toBeVisible();
 
-  await office.getByRole("link", { name: "Mentors", exact: false }).first().click();
+  await go(office, "Mentors");
   await office.getByLabel("Find a mentor or team").pressSequentially(m3.name);
   await expect(office.getByTestId(`mentor-${m2.name}`)).toHaveCount(0);
   await expect(office.getByTestId(`mentor-${m3.name}`)).toBeVisible();

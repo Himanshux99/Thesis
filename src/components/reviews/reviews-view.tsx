@@ -1,5 +1,6 @@
+import { ClipboardCheckIcon } from "@/components/icons/clipboard-check";
 import { ApiForm } from "@/components/api-form";
-import { Panel, Status, type Tone } from "@/components/blocks";
+import { LINK, Panel, Status, type Tone } from "@/components/blocks";
 import { MeetLink } from "@/components/meet-link";
 import { Upload } from "@/components/topics/upload";
 import { Input } from "@/components/ui/input";
@@ -68,7 +69,7 @@ function Body({ data, viewer, review }: Props) {
             {!mine && <p className="break-words whitespace-pre-wrap">{entry?.text ?? "No entry yet."}</p>}
             {entry?.uploads.map((file) => (
               <div key={file.id} className="flex flex-col gap-1">
-                <a href={`/api/files/${file.id}`} className="break-all underline">
+                <a href={`/api/files/${file.id}`} className={`${LINK} break-all`}>
                   {file.name}
                 </a>
                 {mine && <ApiForm url={`/api/files/${file.id}/remove`} label="Remove file" variant="ghost" compact done="File removed" confirm={`Remove ${file.name}?`} />}

@@ -20,6 +20,7 @@ export function ApiForm({
   compact,
   disabled,
   className,
+  bar,
   children,
 }: {
   url: string;
@@ -31,6 +32,7 @@ export function ApiForm({
   compact?: boolean;
   disabled?: boolean;
   className?: string;
+  bar?: React.ReactNode; // keeps the button, beside this, in reach at the foot of a long form
   children?: React.ReactNode;
 }) {
   const router = useRouter();
@@ -58,7 +60,7 @@ export function ApiForm({
       const response = await fetch(url, { method: "POST", headers: jsonHeaders(), body: JSON.stringify(body) });
       if (response.ok) toasts.add({ title: done });
       if (response.ok && goTo) return router.push(goTo);
-      else setError((await response.json().catch(() => null))?.error ?? "Something went wrong. Try again.");
+      if (!response.ok) setError((await response.json().catch(() => null))?.error ?? "Something went wrong. Try again.");
       startRefresh(() => router.refresh());
     } catch {
       setError("Could not reach the server. Check your connection and try again.");
@@ -67,19 +69,30 @@ export function ApiForm({
     }
   }
 
+  const button = (
+    <Button
+      type="submit"
+      variant={variant}
+      size={compact ? "sm" : "default"}
+      disabled={!hydrated || disabled}
+      pending={sending || refreshing}
+      className={cn(bar ? "shrink-0" : compact ? "self-start" : "w-full sm:w-auto sm:self-start", children && !compact && !bar && "mt-1")}
+    >
+      {label}
+    </Button>
+  );
+
   return (
     <form method="post" onSubmit={submit} className={cn("flex flex-col gap-2", className)}>
       {children}
-      <Button
-        type="submit"
-        variant={variant}
-        size={compact ? "sm" : "default"}
-        disabled={!hydrated || disabled}
-        pending={sending || refreshing}
-        className={cn(compact ? "self-start" : "w-full sm:w-auto sm:self-start", children && !compact && "mt-1")}
-      >
-        {label}
-      </Button>
+      {bar ? (
+        <div className="sticky bottom-3 z-10 flex items-center justify-between gap-3 rounded-xl border border-white bg-white py-2.5 pr-2.5 pl-4 shadow-[0_8px_24px_-8px_#0003]">
+          {bar}
+          {button}
+        </div>
+      ) : (
+        button
+      )}
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}

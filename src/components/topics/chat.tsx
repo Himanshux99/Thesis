@@ -115,8 +115,8 @@ function Messages({ teamId, thread }: { teamId: string; thread: string }) {
           ["w-2/3", "w-1/2 self-end", "w-3/5"].map((size) => <li key={size} aria-hidden="true" className={`h-12 shrink-0 animate-pulse rounded-lg bg-muted ${size}`} />)}
         {messages?.length === 0 && <li className="m-auto text-center text-sm text-muted-foreground">No messages yet. Ask your first question here.</li>}
         {messages?.map((m) => (
-          <li key={m.id} className={`max-w-[85%] rounded-lg px-3 py-2 break-words ${m.mine ? "self-end bg-primary text-primary-foreground" : "self-start bg-muted"}`}>
-            <span className={`block text-xs ${m.mine ? "text-primary-foreground/75" : "text-muted-foreground"}`}>
+          <li key={m.id} className={`max-w-[85%] rounded-lg px-3 py-2 break-words ${m.mine ? "self-end bg-[#181818] text-white" : "self-start bg-muted"}`}>
+            <span className={`block text-xs ${m.mine ? "text-white/75" : "text-muted-foreground"}`}>
               {m.mine ? "You" : m.name}, {new Date(m.createdAt).toLocaleString("en-IN", { dateStyle: "short", timeStyle: "short" })}
             </span>
             <span className="whitespace-pre-wrap">{linked(m.body)}</span>

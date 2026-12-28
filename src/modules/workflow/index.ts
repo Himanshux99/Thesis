@@ -12,20 +12,27 @@ export const getWindow = ({ scope }: Viewer, form: Form, tx: Prisma.TransactionC
 
 export const listWindows = ({ scope }: Viewer) => db.formWindow.findMany({ where: { cycleId: scope.cycleId } });
 
+// What a form's window allows, given the latest approved extension.
+export function stateOf(window: { open: boolean; deadline: Date | null } | null | undefined, extendedTo?: Date | null) {
+  if (!window?.open) return { state: "closed" as const, deadline: null };
+  const now = new Date();
+  if (!window.deadline || window.deadline > now) return { state: "open" as const, deadline: window.deadline };
+  return extendedTo && extendedTo > now
+    ? { state: "open" as const, deadline: extendedTo }
+    : { state: "locked" as const, deadline: window.deadline };
+}
+
 // Checked on every request, so the form locks at the exact time. Stopping the form overrides extensions.
 export async function formState(form: Form, teamId: string, tx: Prisma.TransactionClient = db) {
   // The team's batch, which for a mentor need not be the one on screen.
   const window = await tx.formWindow.findFirst({ where: { form, cycle: { teams: { some: { id: teamId } } } } });
-  if (!window?.open) return { state: "closed" as const, deadline: null };
-  const now = new Date();
-  if (!window.deadline || window.deadline > now) return { state: "open" as const, deadline: window.deadline };
+  const state = stateOf(window);
+  if (state.state !== "locked") return state;
   const extension = await tx.formExtension.findFirst({
-    where: { teamId, form, status: "approved", newDeadline: { gt: now } },
+    where: { teamId, form, status: "approved" },
     orderBy: { newDeadline: "desc" },
   });
-  return extension
-    ? { state: "open" as const, deadline: extension.newDeadline }
-    : { state: "locked" as const, deadline: window.deadline };
+  return stateOf(window, extension?.newDeadline);
 }
 
 export async function saveForm(viewer: Viewer, form: Form, open: boolean, input: string) {

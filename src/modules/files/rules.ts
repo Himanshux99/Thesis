@@ -13,6 +13,7 @@ export const FILE_TYPES: Record<string, string> = {
   ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   ".odt": "application/vnd.oasis.opendocument.text",
   ".txt": "text/plain",
+  ".md": "text/markdown",
   ".png": "image/png",
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",

@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth";
 import { audit, loadState, saveState, statuses, withCycle } from "@/modules/allocation/store";
 import { close } from "@/modules/allocation/engine";
 import { createUser } from "@/modules/auth/create-user";
+import { remove } from "@/modules/files/storage";
 import { HttpError, isUniqueViolation, type Viewer } from "@/modules/auth/guard";
 import { announce } from "@/modules/notifications/allocation";
 import { asOf, pastIn } from "./history";
@@ -83,6 +84,54 @@ export async function setDisabled(viewer: Viewer, userId: string, disabled: bool
     });
     await announce(moved);
   }
+}
+
+export async function saveProfile(viewer: Viewer, userId: string, data: { name: string; email: string }) {
+  const target = await findUser(viewer, userId);
+  try {
+    await db.$transaction([
+      db.user.update({ where: { id: userId }, data }),
+      // Invites are kept by email: ones sent to the old address must not reach whoever gets it next.
+      db.teamInvite.deleteMany({ where: { email: target.email === data.email ? "" : target.email } }),
+    ]);
+  } catch (error) {
+    if (isUniqueViolation(error)) throw new HttpError(409, "That email already has an account");
+    throw error;
+  }
+  await audit(db, viewer.scope.cycleId, viewer.user.id, "user.profile", { userId, ...data });
+}
+
+// Permanent. Their teams stay; a team left with nobody goes too.
+export async function deleteUser(viewer: Viewer, userId: string) {
+  const { user, scope } = viewer;
+  if (userId === user.id) throw new HttpError(409, "You cannot delete yourself");
+  const target = await findUser(viewer, userId);
+  // Ends their sessions and moves teams waiting on a mentor to their next choice.
+  await setDisabled(viewer, userId, true);
+  const keys = await db.$transaction(async (tx) => {
+    const memberships = await tx.teamMember.findMany({ where: { userId }, select: { teamId: true } });
+    await tx.teamMember.deleteMany({ where: { userId } });
+    const files = await tx.upload.findMany({ where: { contribution: { userId } }, select: { key: true } });
+    await tx.contribution.deleteMany({ where: { userId } });
+    await tx.mark.deleteMany({ where: { userId } });
+    for (const { teamId } of memberships) {
+      const next = await tx.teamMember.findFirst({ where: { teamId }, orderBy: { userId: "asc" } });
+      if (!next) {
+        files.push(...(await tx.upload.findMany({ where: { teamId }, select: { key: true } })));
+        await tx.team.delete({ where: { id: teamId } });
+      } else await tx.team.updateMany({ where: { id: teamId, leaderId: userId }, data: { leaderId: next.userId } });
+    }
+    await tx.allocationRequest.deleteMany({ where: { mentorId: userId } });
+    await tx.cycleMentor.deleteMany({ where: { mentorId: userId } });
+    await tx.topicEvent.deleteMany({ where: { actorId: userId } });
+    await tx.message.deleteMany({ where: { senderId: userId } });
+    await tx.teamInvite.deleteMany({ where: { email: target.email } });
+    await tx.user.delete({ where: { id: userId } });
+    await audit(tx, scope.cycleId, user.id, "user.deleted", { userId, name: target.name, email: target.email });
+    return [...new Set(files.map((f) => f.key))];
+  });
+  // The account is already gone, so a storage failure only leaves an unreachable file behind.
+  await Promise.allSettled(keys.map(remove));
 }
 
 export async function resetPassword(viewer: Viewer, userId: string, password: string) {

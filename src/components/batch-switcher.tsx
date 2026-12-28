@@ -24,7 +24,7 @@ export function BatchSwitcher({ batches, value }: { batches: { id: string; name:
   }
   return (
     <div className="flex w-full flex-col gap-1">
-      <Label htmlFor="batch" className="sr-only md:not-sr-only md:px-1">Batch</Label>
+      <Label htmlFor="batch" className="px-1">Batch</Label>
       <NativeSelect id="batch" value={shown} disabled={!hydrated || pending} onChange={(e) => choose(e.target.value)}>
         {batches.map((b) => (
           <NativeSelectOption key={b.id} value={b.id}>

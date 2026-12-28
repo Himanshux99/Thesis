@@ -170,24 +170,25 @@ export async function deleteTeam(viewer: Viewer) {
   await whileUnlocked(team.id, (tx) => tx.team.delete({ where: { id: team.id } }));
 }
 
-// Students of the leader's department who are not in a team, by name, email or roll number.
-export async function searchStudents(viewer: Viewer, query: string) {
+// Other students of the leader's batch by name, email or roll number, saying who already has a team.
+export async function searchStudents(viewer: Viewer, query: string, more = false) {
   await getLedTeam(viewer);
   const { scope } = viewer;
   const contains = { contains: query.trim(), mode: "insensitive" as const };
-  return db.user.findMany({
+  const students = await db.user.findMany({
     where: {
+      id: { not: viewer.user.id },
       role: "student",
       departmentId: scope.departmentId,
       cycleId: scope.cycleId,
       disabledAt: null,
-      memberships: { none: { cycleId: scope.cycleId } },
       OR: [{ name: contains }, { email: contains }, { rollNumber: contains }],
     },
-    select: { name: true, email: true, rollNumber: true },
+    select: { name: true, email: true, rollNumber: true, memberships: { where: { cycleId: scope.cycleId }, select: { teamId: true } } },
     orderBy: { name: "asc" },
-    take: 5,
+    take: more ? 10 : 5,
   });
+  return students.map(({ memberships, ...student }) => ({ ...student, inTeam: memberships.length > 0 }));
 }
 
 export async function invite(viewer: Viewer, email: string) {

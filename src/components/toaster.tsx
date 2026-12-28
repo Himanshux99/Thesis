@@ -11,7 +11,7 @@ function List() {
     <Toast.Root
       key={toast.id}
       toast={toast}
-      className="pointer-events-none flex items-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-medium text-primary-foreground shadow-lg transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0"
+      className="pointer-events-none flex items-center gap-2 rounded-lg bg-[#181818] px-4 py-3 text-sm font-medium text-white shadow-lg transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0"
     >
       <CircleCheckIcon className="size-4 shrink-0" aria-hidden="true" />
       <Toast.Title />

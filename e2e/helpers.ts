@@ -4,6 +4,12 @@ import { PASSWORD } from "../tests/world";
 // Accepts the confirmation that an irreversible action opens.
 export const yes = (page: Page) => page.getByTestId("confirm-yes").click();
 
+// The tests run at phone width, where the sidebar is behind the menu button.
+export async function go(page: Page, name: string | RegExp, exact = true) {
+  await page.getByRole("button", { name: "Open menu" }).click();
+  await page.getByRole("link", { name, exact }).click();
+}
+
 export async function logIn(browser: Browser, email: string) {
   const page = await (await browser.newContext()).newPage();
   await page.goto("/login");

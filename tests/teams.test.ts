@@ -66,7 +66,10 @@ describe("invites", () => {
     await newTeam(leader);
     await newTeam(busy);
     const found = await call(search, leader, { query: w.department.code.slice(2) });
-    expect(found.body.students.map((s: { email: string }) => s.email)).toEqual([free.email]);
+    expect(found.body.students.map((s: { email: string; inTeam: boolean }) => [s.email, s.inTeam])).toEqual([
+      [free.email, false],
+      [busy.email, true],
+    ]);
     expect((await call(search, free, { query: "stu" })).status).toBe(404); // not in a team
     for (const email of [busy.email, w.mentors[0].email, other.students[0].email]) {
       expect((await call(invite, leader, { email })).status).toBe(409);

@@ -1,4 +1,5 @@
 import { VideoIcon } from "lucide-react";
+import { LINK } from "@/components/blocks";
 import { ApiForm } from "@/components/api-form";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -9,7 +10,7 @@ export function MeetLink({ url, teamId, number, canSet }: { url?: string | null;
   return (
     <>
       {url && (
-        <a href={url} target="_blank" rel="noopener noreferrer" className="flex w-fit items-center gap-2 font-medium underline underline-offset-4">
+        <a href={url} target="_blank" rel="noopener noreferrer" className={`${LINK} flex w-fit items-center gap-2`}>
           <VideoIcon className="size-4" aria-hidden="true" />
           Join the meeting
         </a>
