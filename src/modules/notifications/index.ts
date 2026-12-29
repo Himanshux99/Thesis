@@ -65,5 +65,6 @@ export const listNotifications = ({ user }: Viewer) =>
 
 export const unreadCount = (userId: string) => db.notification.count({ where: { userId, readAt: null } });
 
-export const markRead = ({ user }: Viewer) =>
-  db.notification.updateMany({ where: { userId: user.id, readAt: null }, data: { readAt: new Date() } });
+// One of your own, or all of them without an id.
+export const markRead = ({ user }: Viewer, id?: string) =>
+  db.notification.updateMany({ where: { id, userId: user.id, readAt: null }, data: { readAt: new Date() } });

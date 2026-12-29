@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import { fromInput } from "@/lib/time";
 import { HttpError, type Viewer } from "@/modules/auth/guard";
-import { announce } from "@/modules/notifications/allocation";
+import { announce, releaseResults } from "@/modules/notifications/allocation";
 import { notifyTeam } from "@/modules/notifications";
 import { needsApproval } from "@/modules/teams";
 import { nextGroupId } from "@/modules/teams/group";
@@ -78,7 +78,7 @@ export async function startAllocation({ user, scope }: Viewer) {
       orderBy: { lockedAt: "asc" },
     });
     for (const team of teams) if (!needsApproval(team)) askNext(state, team.id, 0, 1);
-    await tx.cycle.update({ where: { id: cycle.id }, data: { allocationStartedAt: now } });
+    await tx.cycle.update({ where: { id: cycle.id }, data: { allocationStartedAt: now, resultsHeldSince: cycle.resultsHeldSince ?? now } });
     const added = await saveState(tx, scope, state, statuses(state), user.id);
     await audit(tx, cycle.id, user.id, "allocation.started", { teams: state.requests.length });
     return added;
@@ -131,7 +131,7 @@ export async function adminOverview({ scope }: Viewer) {
   const teamRows = db.team.findMany({
     where: scope,
     include: {
-      members: { include: { user: { select: { id: true, name: true, rollNumber: true, division: true, past: pastIn(scope.cycleId) } } } },
+      members: { include: { user: { select: { id: true, name: true, rollNumber: true, branch: true, division: true, past: pastIn(scope.cycleId) } } } },
       requests: { include: { mentor: { select: { name: true } } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
       preferences: { select: { rank: true } },
     },
@@ -163,6 +163,22 @@ export async function adminOverview({ scope }: Viewer) {
   };
 }
 
+// Ends allocation early: the open round closes now, waiting requests lapse and students see their mentors.
+export async function endAllocation({ user, scope }: Viewer) {
+  await advanceExpired(scope);
+  await withCycle(scope.cycleId, async (tx, { id: cycleId, allocationStartedAt }) => {
+    if (!allocationStartedAt) throw new HttpError(409, "Allocation has not started");
+    const now = new Date();
+    const open = await tx.round.findFirst({ where: { cycleId, deadline: { gte: now } }, orderBy: { number: "asc" } });
+    if (!open) throw new HttpError(409, "Allocation has already ended");
+    await tx.round.update({ where: { cycleId_number: { cycleId, number: open.number } }, data: { deadline: new Date(now.getTime() - 1) } });
+    await tx.round.deleteMany({ where: { cycleId, number: { gt: open.number } } });
+    const { count } = await tx.allocationRequest.updateMany({ where: { cycleId, status: "pending" }, data: { status: "cancelled", decidedAt: now } });
+    await audit(tx, cycleId, user.id, "allocation.ended", { closed: count });
+  });
+  await releaseResults(scope.cycleId);
+}
+
 // Withdrawing takes allocation back to before the start, keeping rankings and matches, so mentors can be
 // changed and it can be started again. Deleting also removes every ranking and match.
 export async function resetAllocation({ user, scope }: Viewer, mode: "withdraw" | "delete") {
@@ -175,7 +191,7 @@ export async function resetAllocation({ user, scope }: Viewer, mode: "withdraw" 
       data: { status: "cancelled", decidedAt: new Date() },
     });
     if (mode === "delete") await tx.mentorPreference.deleteMany({ where: { team: { cycleId } } });
-    await tx.cycle.update({ where: { id: cycleId }, data: { allocationStartedAt: null } });
+    await tx.cycle.update({ where: { id: cycleId }, data: { allocationStartedAt: null, ...(mode === "delete" && { resultsHeldSince: null }) } });
     await audit(tx, cycleId, user.id, `allocation.${mode}`, { closed: count });
   });
 }

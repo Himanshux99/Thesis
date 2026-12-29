@@ -8,6 +8,7 @@ export async function createUser(user: {
   password: string;
   role: "student" | "mentor" | "super_admin";
   departmentId: string;
+  branch?: string;
   division?: string;
   rollNumber?: string;
   cycleId?: string;

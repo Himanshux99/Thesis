@@ -4,7 +4,7 @@ import { HttpError, type Viewer } from "@/modules/auth/guard";
 import { announce } from "@/modules/notifications/allocation";
 import { getLedTeam, needsApproval } from "@/modules/teams";
 import { membersAsOf, pastIn } from "@/modules/users/history";
-import { close, isFull, settle } from "./engine";
+import { close, hiddenSince, isFull, settle } from "./engine";
 import { advanceExpired, audit, loadState, saveState, statuses, withCycle, type Tx } from "./store";
 
 export { advanceExpired };
@@ -19,7 +19,7 @@ export async function listMentors({ scope }: Viewer) {
     select: {
       id: true,
       name: true,
-      expertise: { select: { name: true }, orderBy: { name: "asc" } },
+      expertise: { where: { cycleId: scope.cycleId }, select: { name: true }, orderBy: { name: "asc" } },
       requests: { where: { cycleId: scope.cycleId, status: "accepted" }, select: { id: true } },
     },
     orderBy: { name: "asc" },
@@ -33,7 +33,7 @@ export async function listRequests({ user, scope }: Viewer) {
     include: {
       team: {
         include: {
-          members: { include: { user: { select: { id: true, name: true, division: true, rollNumber: true, past: pastIn(scope.cycleId) } } } },
+          members: { include: { user: { select: { id: true, name: true, branch: true, division: true, rollNumber: true, past: pastIn(scope.cycleId) } } } },
           topics: { where: { status: "approved" }, select: { title: true } },
           reviews: { select: { number: true, status: true } },
         },
@@ -42,6 +42,16 @@ export async function listRequests({ user, scope }: Viewer) {
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   });
   return requests.map((r) => ({ ...r, team: { ...r.team, members: membersAsOf(r.team.members) } }));
+}
+
+// Just the names, for the mentor's sidebar.
+export async function acceptedTeams({ user, scope }: Viewer) {
+  const requests = await db.allocationRequest.findMany({
+    where: { ...scope, mentorId: user.id, status: "accepted" },
+    select: { teamId: true, team: { select: { groupId: true, code: true } } },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+  });
+  return requests.map((r) => ({ id: r.teamId, name: r.team.groupId ?? r.team.code }));
 }
 
 export const rankingClosed = (cycle: { rankingDeadline: Date | null }) =>
@@ -107,10 +117,13 @@ export async function decide(viewer: Viewer, requestId: string, decision: "accep
 export async function removeTeam(viewer: Viewer, teamId: string) {
   const { user, scope } = viewer;
   await advanceExpired(scope);
+  let unseen = false; // the team was never told about this mentor
   const moved = await withCycle(scope.cycleId, async (tx, cycle) => {
     const found = await tx.allocationRequest.findFirst({ where: { teamId, status: "accepted", ...own(viewer), ...scope } });
     if (!found) throw new HttpError(404, "Team not found");
     const now = new Date();
+    const since = hiddenSince(cycle);
+    unseen = !!since && !(found.decidedAt && found.decidedAt < since);
     await audit(tx, cycle.id, user.id, "match.removed", { teamId, mentorId: found.mentorId });
     if (!cycle.allocationStartedAt) {
       await tx.allocationRequest.update({ where: { id: found.id }, data: { status: "cancelled", decidedAt: now } });
@@ -129,7 +142,7 @@ export async function removeTeam(viewer: Viewer, teamId: string) {
     return saveState(tx, scope, state, before, user.id);
   });
   await announce(moved);
-  await notifyTeam(teamId, "You no longer have your mentor", { link: "/student", email: true });
+  if (!unseen) await notifyTeam(teamId, "You no longer have your mentor", { link: "/student", email: true });
 }
 
 // The requests of this mentor that ended without a match.

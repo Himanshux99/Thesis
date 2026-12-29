@@ -11,14 +11,11 @@ const departmentId = department.id;
 const cycle = await db.cycle.upsert({
   where: { departmentId_name: { departmentId, name: "2026-27" } },
   update: {},
-  create: { departmentId, name: "2026-27", mentorsToRank: 3 },
+  create: { departmentId, name: "2026-27", mentorsToRank: 3, divisions: { IT: ["A", "B"] } },
 });
 
-for (const name of ["A", "B"]) {
-  await db.division.upsert({ where: { departmentId_name: { departmentId, name } }, update: {}, create: { departmentId, name } });
-}
 for (const name of ["Web Development", "Machine Learning", "Cyber Security", "IoT", "Mobile Apps"]) {
-  await db.domain.upsert({ where: { departmentId_name: { departmentId, name } }, update: {}, create: { departmentId, name } });
+  await db.domain.upsert({ where: { cycleId_name: { cycleId: cycle.id, name } }, update: {}, create: { cycleId: cycle.id, name } });
 }
 
 type Account = Omit<Parameters<typeof createUser>[0], "password" | "departmentId">;
@@ -29,16 +26,16 @@ async function ensure(account: Account) {
   return (await createUser({ ...account, password, departmentId })).id;
 }
 const student = (n: number) =>
-  ensure({ role: "student", cycleId: cycle.id, email: `student${n}@vit.edu.in`, name: `Student ${n}`, division: "A", rollNumber: `IT${String(n).padStart(3, "0")}` });
+  ensure({ role: "student", cycleId: cycle.id, email: `student${n}@vit.edu.in`, name: `Student ${n}`, branch: "IT", division: "A", rollNumber: `IT${String(n).padStart(3, "0")}` });
 
 await ensure({ role: "super_admin", email: "admin@vit.edu.in", name: "Super Admin" });
 const mentors = [];
 for (let n = 1; n <= 10; n++) mentors.push(await ensure({ role: "mentor", email: `mentor${n}@vit.edu.in`, name: `Mentor ${n}` }));
 
 // Two domains of expertise each, for mentors that have none.
-const domains = await db.domain.findMany({ where: { departmentId }, orderBy: { name: "asc" } });
+const domains = await db.domain.findMany({ where: { cycleId: cycle.id }, orderBy: { name: "asc" } });
 for (const [i, id] of mentors.entries()) {
-  if (await db.domain.count({ where: { mentors: { some: { id } } } })) continue;
+  if (await db.domain.count({ where: { cycleId: cycle.id, mentors: { some: { id } } } })) continue;
   const picked = [domains[i % domains.length], domains[(i + 1) % domains.length]];
   await db.user.update({ where: { id }, data: { expertise: { connect: picked.map((d) => ({ id: d.id })) } } });
 }

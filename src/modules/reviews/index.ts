@@ -97,7 +97,7 @@ export async function rejectReview(viewer: Viewer, teamId: string, number: Revie
     await tx.review.update({ where: { id: review.id }, data: { status: "rejected", reason } });
     await audit(tx, team.cycleId, viewer.user.id, "review.rejected", { teamId, number, reason });
   });
-  await notifyTeam(teamId, `${reviewName(number)} was sent back`, { link: "/student/reviews" });
+  await notifyTeam(teamId, `${reviewName(number)} was sent back`, { link: "/student/reviews", push: true });
 }
 
 // A comment on a review that leaves its status alone.
@@ -171,10 +171,10 @@ export async function evaluate(viewer: Viewer, teamId: string, number: ReviewNum
 // Every review as the team and its mentor see them.
 export async function reviewPage(viewer: Viewer, teamId: string) {
   const team = await teamAccess(viewer, teamId);
-  const [members, rows, cycle, topic, domains, signed, windows, extensions] = await Promise.all([
+  const [members, rows, cycle, topic, domains, signed, windows, extensions, rejections] = await Promise.all([
     db.teamMember.findMany({
       where: { teamId },
-      include: { user: { select: { name: true, rollNumber: true, division: true, past: pastIn(team.cycleId) } } },
+      include: { user: { select: { name: true, rollNumber: true, branch: true, division: true, past: pastIn(team.cycleId) } } },
     }),
     db.review.findMany({
       where: { teamId },
@@ -187,6 +187,11 @@ export async function reviewPage(viewer: Viewer, teamId: string) {
     // All three reviews at once, rather than asking again for each.
     db.formWindow.findMany({ where: { cycleId: team.cycleId } }),
     db.formExtension.findMany({ where: { teamId }, orderBy: { createdAt: "desc" } }),
+    // The row keeps only the latest reason; the audit log has every one.
+    db.auditLog.findMany({
+      where: { cycleId: team.cycleId, action: "review.rejected", data: { path: ["teamId"], equals: teamId } },
+      orderBy: { createdAt: "asc" },
+    }),
   ]);
   const reviews = REVIEWS.map((number) => {
     const form = `review${number}`;
@@ -201,6 +206,9 @@ export async function reviewPage(viewer: Viewer, teamId: string) {
       form: stateOf(windows.find((w) => w.form === form), new Date(extendedTo)),
       blocker: why,
       extension: asked[0] ?? null,
+      sentBack: rejections
+        .map((r) => ({ ...(r.data as { number: number; reason: string }), id: r.id, at: r.createdAt }))
+        .filter((r) => r.number === number),
     };
   });
   return { team, members: membersAsOf(members), reviews, title: topic?.title ?? "", domains: domains.map((d) => d.name), mentor: team.requests[0].mentor.name };
@@ -215,7 +223,7 @@ export async function allMarks({ scope }: Viewer, cycleId = scope.cycleId) {
   const teams = await db.team.findMany({
     where: { departmentId, cycleId },
     include: {
-      members: { include: { user: { select: { id: true, name: true, rollNumber: true, division: true, past: pastIn(cycleId) } } } },
+      members: { include: { user: { select: { id: true, name: true, rollNumber: true, branch: true, division: true, past: pastIn(cycleId) } } } },
       reviews: { where: { status: "completed" }, include: { marks: true }, orderBy: { number: "asc" } },
       requests: { where: { status: "accepted" }, select: { mentor: { select: { name: true } } } },
       topics: { where: { status: "approved" }, select: { title: true } },

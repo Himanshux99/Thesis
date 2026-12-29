@@ -20,6 +20,18 @@ export type State = {
   requests: Request[];
 };
 
+type Held = { active: boolean; resultsHeldSince: Date | null };
+
+// Set while students may not yet see their mentor: the moment the held allocation started.
+export const hiddenSince = ({ active, resultsHeldSince }: Held) => (active ? resultsHeldSince : null);
+
+// What a student may see of their team's requests. Matches made before allocation started stay visible.
+export function studentRequests<T extends { status: Status; decidedAt: Date | null }>(cycle: Held, requests: T[]) {
+  const since = hiddenSince(cycle);
+  if (!since) return requests;
+  return requests.filter((r) => r.status === "accepted" && !!r.decidedAt && r.decidedAt < since);
+}
+
 export const isFull = (state: State, mentorId: string) => (state.accepted.get(mentorId) ?? 0) >= state.capacity;
 
 // The round running at a moment, counting its deadline as part of it. 0 once all have closed.

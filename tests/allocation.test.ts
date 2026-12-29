@@ -7,13 +7,20 @@ import { POST as settings } from "@/app/api/admin/settings/route";
 import { POST as start } from "@/app/api/admin/start/route";
 import { POST as approve } from "@/app/api/admin/approve/route";
 import { POST as match } from "@/app/api/admin/match/route";
+import { POST as reset } from "@/app/api/admin/reset/route";
+import { POST as remove } from "@/app/api/mentor/remove/route";
 import { db } from "@/lib/db";
 import { toInput } from "@/lib/time";
 import { advanceExpired } from "@/modules/allocation";
+import { getViewer } from "@/modules/auth/guard";
+import { findTeam } from "@/modules/teams";
+import { teamAccess } from "@/modules/topics/access";
 import { call, cookieFor, newTeam, type User } from "./http";
 import { createWorld } from "./world";
 
 const inDays = (n: number) => toInput(new Date(Date.now() + n * 86_400_000));
+
+const viewerOf = async (user: User) => getViewer(new Headers({ cookie: await cookieFor(user) }));
 
 // Published mentors, 3 rounds, and one single-member team per student, approved by the admin.
 async function setup({ teams, mentors, mentorsToRank = 2 }: { teams: number; mentors: number; mentorsToRank?: number }) {
@@ -197,5 +204,72 @@ describe("ranking deadline", () => {
     expect((await ranks(leader, b, a)).status).toBe(409);
     expect((await save("")).status).toBe(200); // blank removes it
     expect((await ranks(leader, b, a)).status).toBe(200);
+  });
+});
+
+describe("results stay hidden from students", () => {
+  it("until the last round ends, then shows and tells each team once", async () => {
+    const w = await setup({ teams: 2, mentors: 2 });
+    const [a, b] = w.mentors;
+    const [first, second] = w.students;
+    await ranks(first, a, b);
+    await ranks(second, b, a);
+    await call(start, w.admin);
+    const id = async (n: number) => (await open(w.teams[n]))!.id;
+    const seen = async (student: User) => (await findTeam(await viewerOf(student)))!.requests.map((r) => r.status);
+    const told = (student: User) => db.notification.count({ where: { userId: student.id, text: { contains: "mentor" } } });
+    const access = async (student: User, n: number) => teamAccess(await viewerOf(student), w.teams[n]);
+
+    expect((await accept(a, await id(0))).status).toBe(200);
+    expect((await reject(b, await id(1))).status).toBe(200);
+    expect(await seen(first)).toEqual([]);
+    expect(await seen(second)).toEqual([]);
+    expect(await told(first)).toBe(0);
+    expect(await told(second)).toBe(0);
+    await expect(access(first, 0)).rejects.toMatchObject({ status: 409 });
+
+    expect((await accept(a, await id(1))).status).toBe(200);
+    // Everyone has answered, but rounds are still open.
+    const scope = { cycleId: w.cycle.id, departmentId: w.department.id };
+    await advanceExpired(scope);
+    expect(await seen(first)).toEqual([]);
+    expect(await told(first)).toBe(0);
+
+    await db.round.updateMany({ where: { cycleId: w.cycle.id }, data: { deadline: new Date(Date.now() - 1000) } });
+    await advanceExpired(scope);
+    await advanceExpired(scope);
+    expect(await seen(first)).toEqual(["accepted"]);
+    expect(await seen(second)).toEqual(["rejected", "accepted"]);
+    expect(await told(first)).toBe(1);
+    expect(await told(second)).toBe(1);
+    await expect(access(first, 0)).resolves.toBeTruthy();
+
+    // A later change does not hide the batch again.
+    expect((await call(remove, a, { teamId: w.teams[0] })).status).toBe(200);
+    expect(await seen(second)).toEqual(["rejected", "accepted"]);
+  });
+
+  it("withdrawing shows nothing; ending allocation shows the mentor at once", async () => {
+    const w = await setup({ teams: 2, mentors: 2 });
+    const [a, b] = w.mentors;
+    const [first, second] = w.students;
+    await ranks(first, a, b);
+    await ranks(second, b, a);
+    await call(start, w.admin);
+    expect((await accept(a, (await open(w.teams[0]))!.id)).status).toBe(200);
+    const seen = async () => (await findTeam(await viewerOf(first)))!.requests.map((r) => r.status);
+    const told = () => db.notification.count({ where: { userId: first.id, text: `${a.name} is your mentor` } });
+
+    expect((await call(reset, w.admin, { mode: "withdraw" })).status).toBe(200);
+    expect(await seen()).toEqual([]);
+    expect((await call(start, w.admin)).status).toBe(200);
+    expect(await seen()).toEqual([]);
+
+    expect((await call(reset, first, { mode: "end" })).status).toBe(403);
+    expect((await call(reset, w.admin, { mode: "end" })).status).toBe(200);
+    expect((await call(reset, w.admin, { mode: "end" })).status).toBe(409);
+    expect(await seen()).toEqual(["accepted"]);
+    expect(await told()).toBe(1);
+    expect(await open(w.teams[1])).toBeNull();
   });
 });

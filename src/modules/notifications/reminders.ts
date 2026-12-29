@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { showTime } from "@/lib/time";
+import { hiddenSince } from "@/modules/allocation/engine";
 import { reviewName } from "@/modules/workflow/forms";
 import { notify, notifyAll } from "./index";
 
@@ -23,12 +24,15 @@ export async function sendReminders(cycleId: string, now = new Date()) {
       await notify([...new Set(pending.map((r) => r.mentorId))], text, options("round", round.deadline, "/mentor"));
     }
   }
+  // A reminder would give away a match that is still hidden.
+  const since = hiddenSince(cycle);
+  const matched = { status: "accepted" as const, ...(since && { decidedAt: { lt: since } }) };
   for (const window of cycle.forms.filter((f) => f.open && soon(f.deadline))) {
     const done =
       window.form === "topic"
         ? { topics: { some: { status: "approved" as const } } }
         : { reviews: { some: { number: Number(window.form.slice(-1)), status: { in: ["submitted" as const, "completed" as const] } } } };
-    const teams = await db.team.findMany({ where: { cycleId, requests: { some: { status: "accepted" } }, NOT: done } });
+    const teams = await db.team.findMany({ where: { cycleId, requests: { some: matched }, NOT: done } });
     const label = window.form === "topic" ? "topic" : reviewName(Number(window.form.slice(-1)));
     const text = `The ${label} form closes ${showTime(window.deadline!)}`;
     await notifyAll(teams.map((team) => ({ teamId: team.id, text, ...options(window.form, window.deadline!, "/student") })));

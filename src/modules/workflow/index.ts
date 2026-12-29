@@ -1,9 +1,10 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
-import { fromInput } from "@/lib/time";
+import { hiddenSince } from "@/modules/allocation/engine";
+import { fromInput, showTime } from "@/lib/time";
 import { audit } from "@/modules/allocation/store";
 import { HttpError, isUniqueViolation, type Viewer } from "@/modules/auth/guard";
-import { notifyAdmins, notifyTeam } from "@/modules/notifications";
+import { notifyAdmins, notifyAll, notifyTeam } from "@/modules/notifications";
 import { withTeam } from "@/modules/topics/access";
 import { FORM_LABELS, type Form } from "./forms";
 
@@ -55,6 +56,15 @@ export async function saveForm(viewer: Viewer, form: Form, open: boolean, input:
       after: { open, deadline: deadline?.toISOString() ?? null },
     });
   });
+  if (!open || before?.open || (deadline && deadline <= new Date())) return;
+  const since = hiddenSince(await db.cycle.findUniqueOrThrow({ where: { id: scope.cycleId } }));
+  const teams = await db.team.findMany({
+    where: { cycleId: scope.cycleId, requests: { some: { status: "accepted", ...(since && { decidedAt: { lt: since } }) } } },
+    select: { id: true },
+  });
+  const text = `${FORM_LABELS[form]} is open${deadline ? ` until ${showTime(deadline)}` : ""}`;
+  const link = form === "topic" ? "/student/topics" : "/student/reviews";
+  await notifyAll(teams.map((team) => ({ teamId: team.id, text, link, push: true })));
 }
 
 export async function requestExtension(viewer: Viewer, teamId: string, form: Form, reason: string) {

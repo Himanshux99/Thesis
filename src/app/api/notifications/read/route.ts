@@ -6,9 +6,9 @@ export const POST = (request: Request) =>
   handle(
     request,
     ["student", "mentor", "super_admin"],
-    z.strictObject({}),
-    async (viewer) => {
-      await markRead(viewer);
+    z.strictObject({ id: z.string().min(1).max(100).optional() }),
+    async (viewer, { id }) => {
+      await markRead(viewer, id);
       return {};
     },
     { reads: true, noCycle: true },

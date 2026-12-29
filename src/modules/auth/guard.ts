@@ -45,7 +45,7 @@ export async function getViewer(headers: Headers) {
   const current = user.role === "student" ? batches.find((b) => b.id === user.cycleId) : batches[0];
   const cycle = batches.find((b) => b.id === chosen) ?? current;
   // An admin of a new department gets in without one, to create it.
-  if (!cycle && user.role !== "super_admin") throw new HttpError(409, "Your department has no open batch");
+  if (!cycle && user.role !== "super_admin") throw new HttpError(409, user.role === "student" ? "Your account is not in a batch. Ask your admin" : "Your department has no open batch");
   return {
     user,
     batches,

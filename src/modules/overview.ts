@@ -14,12 +14,12 @@ export async function mentorOverview(viewer: Viewer) {
     adminOverview(viewer),
     db.user.findMany({
       where: { departmentId: scope.departmentId },
-      select: { id: true, email: true, expertise: { select: { name: true }, orderBy: { name: "asc" } } },
+      select: { id: true, email: true, expertise: { where: { cycleId: scope.cycleId }, select: { name: true }, orderBy: { name: "asc" } } },
     }),
     db.team.findMany({
       where: scope,
       include: {
-        members: { include: { user: { select: { id: true, name: true, email: true, rollNumber: true, division: true, past: pastIn(scope.cycleId) } } } },
+        members: { include: { user: { select: { id: true, name: true, email: true, rollNumber: true, branch: true, division: true, past: pastIn(scope.cycleId) } } } },
         requests: { where: { status: "accepted" }, select: { mentorId: true, mentor: { select: { name: true } } } },
         topics: { select: { title: true, status: true }, orderBy: { createdAt: "desc" } },
         reviews: { select: { number: true, status: true, completion: true } },

@@ -1,5 +1,6 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { studentRequests } from "@/modules/allocation/engine";
 import { audit, withCycle } from "@/modules/allocation/store";
 import { HttpError, isUniqueViolation, type Viewer } from "@/modules/auth/guard";
 import { notify, notifyTeam } from "@/modules/notifications";
@@ -27,14 +28,15 @@ export async function findTeam({ user, scope }: Viewer) {
   const team = await db.team.findFirst({
     where: { ...scope, members: { some: { userId: user.id } } },
     include: {
-      members: { include: { user: { select: { id: true, name: true, email: true, division: true, rollNumber: true, past: pastIn(scope.cycleId) } } } },
+      members: { include: { user: { select: { id: true, name: true, email: true, branch: true, division: true, rollNumber: true, past: pastIn(scope.cycleId) } } } },
       requests: { include: { mentor: { select: { name: true } } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
       preferences: { orderBy: { rank: "asc" } },
       invites: { orderBy: { email: "asc" } },
       domains: { orderBy: { name: "asc" } },
+      cycle: { select: { active: true, resultsHeldSince: true } },
     },
   });
-  return team && { ...team, members: membersAsOf(team.members) };
+  return team && { ...team, members: membersAsOf(team.members), requests: studentRequests(team.cycle, team.requests) };
 }
 
 const alreadyInTeam = () => new HttpError(409, "You are already in a team");
@@ -130,7 +132,7 @@ export async function saveDomains(viewer: Viewer, domainIds: string[]) {
     if (now.lockedAt && ids.length < minDomains) throw new HttpError(409, `Choose at least ${minDomains} domains`);
     // A domain deactivated after the team chose it may stay chosen.
     const usable = { OR: [{ active: true }, { id: { in: now.domains.map((d) => d.id) } }] };
-    const known = await tx.domain.count({ where: { id: { in: ids }, departmentId: viewer.scope.departmentId, ...usable } });
+    const known = await tx.domain.count({ where: { id: { in: ids }, cycleId: now.cycleId, ...usable } });
     if (known !== ids.length) throw new HttpError(404, "Domain not found");
     await tx.team.update({ where: { id: team.id }, data: { domains: { set: ids.map((id) => ({ id })) } } });
   });

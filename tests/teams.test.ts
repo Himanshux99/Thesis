@@ -29,14 +29,14 @@ describe("sign-up", () => {
   it("creates students only, on the college domain, once", async () => {
     const w = await createWorld();
     const email = `new.${w.department.code}@vit.edu.in`.toLowerCase();
-    const body = { name: "New", email, password: PASSWORD, departmentId: w.department.id, division: "a", rollNumber: "r1" };
+    const body = { name: "New", email, password: PASSWORD, departmentId: w.department.id, branch: "IT", division: "a", rollNumber: "r1" };
     expect((await call(signUp, null, { ...body, email: "x@gmail.com" })).status).toBe(400);
     expect((await call(signUp, null, { ...body, role: "super_admin" })).status).toBe(400);
     expect((await call(signUp, null, { ...body, password: "short" })).status).toBe(400);
     expect((await call(signUp, null, body)).status).toBe(201);
     expect((await call(signUp, null, body)).status).toBe(409);
     expect((await call(signUp, null, { ...body, email: `b.${email}` })).status).toBe(409); // same roll number
-    expect(await db.user.findUnique({ where: { email } })).toMatchObject({ role: "student", division: "A", rollNumber: "R1", cycleId: w.cycle.id });
+    expect(await db.user.findUnique({ where: { email } })).toMatchObject({ role: "student", branch: "IT", division: "A", rollNumber: "R1", cycleId: w.cycle.id });
   });
 });
 
@@ -50,7 +50,7 @@ describe("invites", () => {
     expect((await call(invite, leader, { email })).status).toBe(200);
     expect((await call(invite, leader, { email })).status).toBe(409);
 
-    await call(signUp, null, { name: "Later", email, password: PASSWORD, departmentId: w.department.id, division: "A", rollNumber: "L1" });
+    await call(signUp, null, { name: "Later", email, password: PASSWORD, departmentId: w.department.id, branch: "IT", division: "A", rollNumber: "L1" });
     const later = await db.user.findUniqueOrThrow({ where: { email } });
     const { id } = await db.teamInvite.findFirstOrThrow({ where: { teamId: team.id } });
     expect((await call(answerInvite, leader, { action: "accept" }, id)).status).toBe(404); // not yours to accept

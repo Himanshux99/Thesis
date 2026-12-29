@@ -37,10 +37,25 @@ describe("batches", () => {
     expect((await stale.json()).error).toBe("You switched batches. Reload the page");
 
     // With two open batches, sign-up has to say which.
-    const account = { name: "New", email: `new.${w.department.code}@vit.edu.in`.toLowerCase(), password: "password-123", departmentId: w.department.id, division: "A", rollNumber: "N1" };
+    const account = { name: "New", email: `new.${w.department.code}@vit.edu.in`.toLowerCase(), password: "password-123", departmentId: w.department.id, branch: "IT", division: "A", rollNumber: "N1" };
     await expect(signUp(account)).rejects.toThrow("Choose your batch");
     await expect(signUp({ ...account, cycleId: other.cycle.id })).rejects.toThrow("Choose your batch");
     await signUp({ ...account, cycleId: fourth.id });
+  });
+
+  it("keeps branches and divisions per batch, copied into a new one", async () => {
+    const w = await createWorld();
+    const admin = await w.addAdmin();
+    expect((await call(cycles, admin, { name: "Fourth year" })).status).toBe(201);
+    const fourth = await db.cycle.findFirstOrThrow({ where: { departmentId: w.department.id, name: "Fourth year" } });
+    expect(fourth.divisions).toEqual({ IT: ["A"] });
+    await db.cycle.update({ where: { id: fourth.id }, data: { divisions: { CS: ["B"] } } });
+
+    const account = { name: "New", email: `cs.${w.department.code}@vit.edu.in`.toLowerCase(), password: "password-123", departmentId: w.department.id, branch: "CS", division: "B", rollNumber: "C1" };
+    await expect(signUp({ ...account, cycleId: w.cycle.id })).rejects.toThrow("from the list");
+    await expect(signUp({ ...account, branch: "IT", division: "A", cycleId: fourth.id })).rejects.toThrow("from the list");
+    await signUp({ ...account, cycleId: fourth.id });
+    expect(await db.user.findUnique({ where: { email: account.email } })).toMatchObject({ branch: "CS", division: "B" });
   });
 
   // A second open batch beside the world's, with the same mentor published in it.
@@ -109,16 +124,16 @@ describe("batches", () => {
     const move = { from: w.cycle.id, to: fourth.id };
 
     // Someone in the target already has the roll number: nobody moves and the batch stays open.
-    const account = { name: "Lateral", email: `lateral.${w.department.code}@vit.edu.in`.toLowerCase(), password: "password-123", departmentId: w.department.id, division: "A", rollNumber: "T1", cycleId: fourth.id };
+    const account = { name: "Lateral", email: `lateral.${w.department.code}@vit.edu.in`.toLowerCase(), password: "password-123", departmentId: w.department.id, branch: "IT", division: "A", rollNumber: "T1", cycleId: fourth.id };
     await signUp(account);
     expect((await call(cycles, admin, move)).status).toBe(409);
     expect(await db.user.count({ where: { cycleId: w.cycle.id } })).toBe(3);
     expect((await db.cycle.findUniqueOrThrow({ where: { id: w.cycle.id } })).active).toBe(true);
     await db.user.update({ where: { email: account.email }, data: { rollNumber: "L1" } });
 
-    expect((await call(ownDetails, leader, { division: "A", rollNumber: "T9" })).status).toBe(409); // not promoted yet
+    expect((await call(ownDetails, leader, { branch: "IT", division: "A", rollNumber: "T9" })).status).toBe(409); // not promoted yet
     expect((await call(cycles, admin, move)).status).toBe(200);
-    expect((await call(ownDetails, leader, { division: "a", rollNumber: "f1" })).status).toBe(200);
+    expect((await call(ownDetails, leader, { branch: "IT", division: "a", rollNumber: "f1" })).status).toBe(200);
 
     // The old batch keeps the old roll number and the unteamed student.
     const before = await viewerIn(admin, w.cycle.id);

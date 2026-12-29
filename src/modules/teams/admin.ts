@@ -4,6 +4,7 @@ import { withCycle } from "@/modules/allocation/store";
 import { HttpError, type Viewer } from "@/modules/auth/guard";
 import { notifyAll } from "@/modules/notifications";
 import { asOf, pastIn } from "@/modules/users/history";
+import { classOf } from "@/modules/workflow/divisions";
 import { newCode, nextGroupIds } from "./group";
 
 // Students of this batch who are in no team, including those since promoted out of it.
@@ -17,13 +18,13 @@ export async function listUnteamed({ scope, readOnly }: Viewer, division?: strin
       // An open batch lists only those who can still be put in a team.
       ...(readOnly ? { OR: [{ cycleId: scope.cycleId }, { past: { some: { cycleId: scope.cycleId } } }] } : { cycleId: scope.cycleId }),
     },
-    select: { id: true, name: true, email: true, division: true, rollNumber: true, past: pastIn(scope.cycleId) },
-    orderBy: [{ division: "asc" }, { rollNumber: "asc" }, { name: "asc" }],
+    select: { id: true, name: true, email: true, branch: true, division: true, rollNumber: true, past: pastIn(scope.cycleId) },
+    orderBy: [{ branch: "asc" }, { division: "asc" }, { rollNumber: "asc" }, { name: "asc" }],
   });
   return students
     .map(asOf)
-    .filter((s) => !division || s.division === division)
-    .map(({ id, name, email, division, rollNumber }) => ({ id, name, email, division, rollNumber }));
+    .filter((s) => !division || classOf(s) === division)
+    .map(({ id, name, email, branch, division, rollNumber }) => ({ id, name, email, branch, division, rollNumber }));
 }
 
 // Teams the admin made, by hand or at random: all or nothing, already locked and approved.

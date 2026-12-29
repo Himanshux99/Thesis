@@ -8,29 +8,36 @@ import { HttpError, isUniqueViolation, type Viewer } from "@/modules/auth/guard"
 import { announce } from "@/modules/notifications/allocation";
 import { asOf, pastIn } from "./history";
 import { isMentor } from "./roles";
+import { hasDivision } from "@/modules/workflow/divisions";
 
 export async function listUsers({ scope }: Viewer) {
   const { departmentId, cycleId } = scope;
   const users = await db.user.findMany({
     where: { departmentId, OR: [{ role: { not: "student" } }, { cycleId }, { past: { some: { cycleId } } }] },
-    select: { id: true, name: true, email: true, role: true, isMentor: true, disabledAt: true, rollNumber: true, division: true, cycleId: true, past: pastIn(cycleId), expertise: { select: { id: true, name: true } } },
+    select: { id: true, name: true, email: true, role: true, isMentor: true, disabledAt: true, rollNumber: true, branch: true, division: true, cycleId: true, past: pastIn(cycleId), expertise: { where: { cycleId }, select: { id: true, name: true } } },
     orderBy: [{ role: "asc" }, { name: "asc" }],
   });
   return users.map(asOf);
 }
 
-// A student's division and roll number in their current batch.
-export async function saveDetails({ user, scope }: Viewer, userId: string, data: { division: string; rollNumber: string }) {
+type Details = { branch: string; division: string; rollNumber: string };
+
+// A student's branch, division and roll number in their current batch.
+export async function saveDetails({ user, scope }: Viewer, userId: string, data: Details) {
   const { departmentId } = scope;
   const division = data.division.toUpperCase();
-  if (!(await db.division.count({ where: { departmentId, name: division } }))) throw new HttpError(400, "Choose a division from the list");
+  const { branch } = data;
+  // Checked against the student's own batch, not the one on the admin's screen.
+  const student = await db.user.findFirst({ where: { id: userId, departmentId, role: "student" }, select: { cycle: { select: { divisions: true } } } });
+  if (!student) throw new HttpError(404, "Student not found");
+  if (!hasDivision(student.cycle, branch, division)) throw new HttpError(400, "Choose a branch and division from the list");
   try {
     const { count } = await db.user.updateMany({
       where: { id: userId, departmentId, role: "student" },
-      data: { division, rollNumber: data.rollNumber.toUpperCase() },
+      data: { branch, division, rollNumber: data.rollNumber.toUpperCase() },
     });
     if (!count) throw new HttpError(404, "Student not found");
-    await audit(db, scope.cycleId, user.id, "user.details", { userId, division, rollNumber: data.rollNumber.toUpperCase() });
+    await audit(db, scope.cycleId, user.id, "user.details", { userId, branch, division, rollNumber: data.rollNumber.toUpperCase() });
   } catch (error) {
     if (isUniqueViolation(error)) throw new HttpError(409, "That roll number is already used in this batch");
     throw error;
@@ -38,7 +45,7 @@ export async function saveDetails({ user, scope }: Viewer, userId: string, data:
 }
 
 // Students fix their own only after a promotion; before that it is what they signed up with.
-export async function saveOwnDetails(viewer: Viewer, data: { division: string; rollNumber: string }) {
+export async function saveOwnDetails(viewer: Viewer, data: Details) {
   const userId = viewer.user.id;
   if (!(await db.pastEnrollment.count({ where: { userId } }))) throw new HttpError(409, "Ask the admin to change these");
   await saveDetails(viewer, userId, data);
@@ -150,9 +157,12 @@ export async function setExpertise(viewer: Viewer, userId: string, domainIds: st
   const target = await findUser(viewer, userId);
   if (!isMentor(target)) throw new HttpError(409, "Only mentors have expertise");
   const ids = [...new Set(domainIds)];
-  const known = await db.domain.count({ where: { id: { in: ids }, departmentId: viewer.scope.departmentId } });
+  const { cycleId } = viewer.scope;
+  const known = await db.domain.count({ where: { id: { in: ids }, cycleId } });
   if (known !== ids.length) throw new HttpError(404, "Domain not found");
-  await db.user.update({ where: { id: userId }, data: { expertise: { set: ids.map((id) => ({ id })) } } });
+  // Other batches' expertise stays.
+  const others = await db.domain.findMany({ where: { cycleId: { not: cycleId }, mentors: { some: { id: userId } } }, select: { id: true } });
+  await db.user.update({ where: { id: userId }, data: { expertise: { set: [...others, ...ids.map((id) => ({ id }))] } } });
   await audit(db, viewer.scope.cycleId, viewer.user.id, "user.expertise", { userId, domainIds: ids });
 }
 
