@@ -38,7 +38,7 @@ export function Panel({
 
 const TONES = {
   neutral: "border-[#e2e2e2] bg-[#f0f0f0] text-[#3c3c3c]",
-  accent: "border-[#ffcfba] bg-brand-soft text-brand-ink",
+  accent: "border-[#bcd8f8] bg-brand-soft text-brand-ink",
   done: "border-[#c5e8d5] bg-[#e0f3e9] text-success",
   wait: "border-[#fbdcae] bg-[#fff0da] text-warning",
   bad: "border-[#f8caca] bg-[#fde8e8] text-destructive",
@@ -92,7 +92,7 @@ export function Meter({ value, max, className, color }: { value: number; max: nu
   );
 }
 
-const AVATARS = ["bg-[#ffd9c8] text-[#8a2a00]", "bg-[#e2dafa] text-[#4a349b]", "bg-[#d5e5fe] text-[#164f9f]", "bg-[#fde6c2] text-[#7a4700]", "bg-[#e3e3e3] text-[#333]"];
+const AVATARS = ["bg-[#cdeee9] text-[#0d5c52]", "bg-[#e2dafa] text-[#4a349b]", "bg-[#d5e5fe] text-[#164f9f]", "bg-[#fde6c2] text-[#7a4700]", "bg-[#e3e3e3] text-[#333]"];
 
 export function Initials({ name, className }: { name: string; className?: string }) {
   // The same person keeps the same colour.
@@ -108,4 +108,4 @@ export function Initials({ name, className }: { name: string; className?: string
   );
 }
 
-export const CHECK_ROW = "flex min-h-[42px] cursor-pointer items-center gap-2.5 rounded-lg border bg-white px-3 py-2 text-sm transition-colors hover:border-input has-checked:border-brand has-checked:bg-[#fff8f4] has-disabled:cursor-not-allowed has-disabled:opacity-50";
+export const CHECK_ROW = "flex min-h-[42px] cursor-pointer items-center gap-2.5 rounded-lg border bg-white px-3 py-2 text-sm transition-colors hover:border-input has-checked:border-brand has-checked:bg-[#f4f9ff] has-disabled:cursor-not-allowed has-disabled:opacity-50";

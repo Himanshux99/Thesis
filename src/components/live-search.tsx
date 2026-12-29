@@ -23,7 +23,13 @@ export function useQuery(initial: string) {
       else url.searchParams.delete("q");
       if (url.href !== window.location.href) window.history.replaceState(null, "", url);
     }, 300);
-    return () => clearTimeout(timer);
+    // Rewriting the address after a link is followed would cancel that navigation.
+    const leaving = (e: MouseEvent) => (e.target as Element).closest("a") && clearTimeout(timer);
+    document.addEventListener("click", leaving, true);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("click", leaving, true);
+    };
   }, [query]);
   return [query, setQuery] as const;
 }

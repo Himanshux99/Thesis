@@ -15,6 +15,7 @@ import { adminOverview } from "@/modules/allocation/admin";
 import { pageViewer } from "@/modules/auth/page-viewer";
 import { listWindows } from "@/modules/workflow";
 import { FORM_LABELS, FORMS } from "@/modules/workflow/forms";
+import { PublishedMentors } from "./published-mentors";
 
 const FIELD = "flex min-w-0 flex-col gap-2";
 
@@ -106,52 +107,36 @@ export default async function TimelinePage() {
           label="Save settings"
           done="Settings saved"
         >
-          <div className="grid gap-6 lg:grid-cols-2">
-            <div className="flex min-w-0 flex-col gap-4">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className={FIELD}>
-                  <Label htmlFor="capacity">Teams per mentor</Label>
-                  <NativeSelect id="capacity" name="capacity" defaultValue={String(cycle.mentorCapacity)}>
-                    <NativeSelectOption value="3">3</NativeSelectOption>
-                    <NativeSelectOption value="4">4</NativeSelectOption>
-                  </NativeSelect>
-                </div>
-                {!started && (
+          <div className="flex min-w-0 flex-col gap-5">
+            <div className="grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <div className={FIELD}>
+                <Label htmlFor="capacity">Teams per mentor</Label>
+                <NativeSelect id="capacity" name="capacity" defaultValue={String(cycle.mentorCapacity)}>
+                  <NativeSelectOption value="3">3</NativeSelectOption>
+                  <NativeSelectOption value="4">4</NativeSelectOption>
+                </NativeSelect>
+              </div>
+              {!started && (
+                <>
                   <div className={FIELD}>
                     <Label htmlFor="mentorsToRank">Mentors each team ranks</Label>
                     <Input id="mentorsToRank" name="mentorsToRank" type="number" min={1} max={20} required defaultValue={cycle.mentorsToRank} />
                   </div>
-                )}
-              </div>
-              {!started && (
-                <div className={FIELD}>
-                  <Label htmlFor="rankingDeadline">Mentor ranking deadline in IST (optional)</Label>
-                  <Input
-                    id="rankingDeadline"
-                    name="rankingDeadline"
-                    type="datetime-local"
-                    defaultValue={cycle.rankingDeadline ? toInput(cycle.rankingDeadline) : ""}
-                  />
-                </div>
-              )}
-              {!started && (
-                <fieldset>
-                  <legend className="mb-2 text-sm font-medium">Published mentors</legend>
-                  {!mentors.length && <p className="text-muted-foreground">No mentors yet. Add them under Users.</p>}
-                  <div className="grid max-h-64 gap-2 overflow-y-auto p-0.5 sm:grid-cols-2">
-                    {mentors.map((m) => (
-                      <label key={m.id} className={CHECK_ROW}>
-                        <input type="checkbox" name="mentorIds[]" value={m.id} defaultChecked={m.published} className="size-4 shrink-0" />
-                        <span className="min-w-0 break-words">{m.name}</span>
-                      </label>
-                    ))}
+                  <div className={FIELD}>
+                    <Label htmlFor="rankingDeadline">Mentor ranking deadline in IST (optional)</Label>
+                    <Input
+                      id="rankingDeadline"
+                      name="rankingDeadline"
+                      type="datetime-local"
+                      defaultValue={cycle.rankingDeadline ? toInput(cycle.rankingDeadline) : ""}
+                    />
                   </div>
-                </fieldset>
+                </>
               )}
             </div>
-            <fieldset className="flex min-w-0 flex-col gap-4">
-              <legend className="mb-2 text-sm font-medium">Round deadlines in IST</legend>
-              <div className="grid gap-4">
+            <fieldset className="min-w-0">
+              <legend className="mb-2 text-sm font-medium">Round deadlines in IST (leave extra rows blank)</legend>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {Array.from({ length: Math.min(12, Math.max(3, cycle.rounds.length + 1)) }, (_, i) => (
                   <div key={i} className={FIELD}>
                     <Label htmlFor={`round${i}`}>Round {i + 1} ends</Label>
@@ -164,10 +149,18 @@ export default async function TimelinePage() {
                   </div>
                 ))}
               </div>
-              <p className="text-muted-foreground">Leave extra rows blank.</p>
             </fieldset>
+            {!started && <PublishedMentors mentors={mentors} />}
           </div>
         </ApiForm>
+        {started && cycle.rounds.some((r) => !passed(r.deadline)) && (
+          <div className="flex flex-col gap-2 border-t pt-3">
+            <p className="text-muted-foreground">Students see their mentors when the last round ends. Ending now cancels the requests still waiting and shows them straight away.</p>
+            <ApiForm url="/api/admin/reset" label="End allocation" done="Allocation ended" confirm="End allocation now? Waiting requests are cancelled and students see their mentors.">
+              <input type="hidden" name="mode" value="end" />
+            </ApiForm>
+          </div>
+        )}
         <details className="border-t pt-3">
           <summary className="cursor-pointer py-1 font-medium">Withdraw or delete the mentor form</summary>
           <div className="flex flex-col gap-3 pt-2">
@@ -191,7 +184,7 @@ export default async function TimelinePage() {
             <ApiForm
               url="/api/admin/reset"
               label="Delete form and matches"
-              variant="destructive"
+              variant="danger"
               done="Form and matches deleted"
               confirm={`Delete the mentor form for ${cycle.name}? All rankings and ${mentors.reduce((sum, m) => sum + m.taken, 0)} accepted matches are removed. This cannot be undone.`}
             >

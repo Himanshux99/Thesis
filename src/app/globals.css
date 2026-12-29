@@ -56,7 +56,7 @@
   --card-foreground: #141414;
   --popover: #fff;
   --popover-foreground: #141414;
-  --primary: #c93a00;
+  --primary: #0061c9;
   --primary-foreground: #fff;
   --secondary: #f0f0f0;
   --secondary-foreground: #141414;
@@ -64,10 +64,10 @@
   --muted-foreground: #5c5c5c;
   --accent: #e6e6e6;
   --accent-foreground: #141414;
-  --brand: #c93a00;
+  --brand: #0061c9;
   /* The accent where it is small text. */
-  --brand-ink: #a83000;
-  --brand-soft: #ffe9df;
+  --brand-ink: #004f9f;
+  --brand-soft: #e0efff;
   --destructive: #c4161c;
   --success: #0a7d47;
   --warning: #8a5200;

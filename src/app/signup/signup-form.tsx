@@ -1,22 +1,25 @@
 "use client";
 
 import { useState } from "react";
+import { ClassFields } from "@/components/details-fields";
 import { useHydrated } from "@/components/use-hydrated";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { authClient } from "@/lib/auth-client";
+import type { Divisions } from "@/modules/workflow/divisions";
 
-type Department = { id: string; code: string; divisions: { name: string }[]; cycles: { id: string; name: string }[] };
+type Department = { id: string; code: string; cycles: { id: string; name: string; divisions: Divisions }[] };
 type Preset = { departmentId: string; cycleId: string } | null;
 
 export function SignupForm({ departments, next, preset }: { departments: Department[]; next: string; preset: Preset }) {
   const hydrated = useHydrated();
   const [departmentId, setDepartmentId] = useState(preset?.departmentId ?? departments[0]?.id ?? "");
   const department = departments.find((d) => d.id === departmentId);
-  const divisions = department?.divisions ?? [];
   const batches = department?.cycles ?? [];
+  const [picked, setPicked] = useState(preset?.cycleId ?? "");
+  const batch = batches.length === 1 ? batches[0] : batches.find((b) => b.id === picked);
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
 
@@ -60,11 +63,11 @@ export function SignupForm({ departments, next, preset }: { departments: Departm
       </NativeSelect>
       <Label htmlFor="cycleId">Batch</Label>
       <NativeSelect
-        key={`batch-${departmentId}`}
         id="cycleId"
         name="cycleId"
         required
-        defaultValue={batches.length === 1 ? batches[0].id : (batches.find((b) => b.id === preset?.cycleId)?.id ?? "")}
+        value={batch?.id ?? ""}
+        onChange={(e) => setPicked(e.target.value)}
       >
         <NativeSelectOption value="" disabled>
           Choose your batch
@@ -75,17 +78,7 @@ export function SignupForm({ departments, next, preset }: { departments: Departm
           </NativeSelectOption>
         ))}
       </NativeSelect>
-      <Label htmlFor="division">Division</Label>
-      <NativeSelect key={departmentId} id="division" name="division" required defaultValue="">
-        <NativeSelectOption value="" disabled>
-          {divisions.length ? "Choose your division" : "No divisions set up yet"}
-        </NativeSelectOption>
-        {divisions.map((d) => (
-          <NativeSelectOption key={d.name} value={d.name}>
-            {d.name}
-          </NativeSelectOption>
-        ))}
-      </NativeSelect>
+      <ClassFields key={batch?.id} id="signup" table={batch?.divisions ?? {}} />
       <Label htmlFor="rollNumber">Roll number</Label>
       <Input id="rollNumber" name="rollNumber" required maxLength={20} />
       {error && (

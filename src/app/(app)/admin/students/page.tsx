@@ -11,22 +11,22 @@ import { cn } from "@/lib/utils";
 import { pageViewer } from "@/modules/auth/page-viewer";
 import { listUnteamed } from "@/modules/teams/admin";
 import { makeTeams } from "@/modules/teams/random";
-import { listDivisions } from "@/modules/workflow/cycle";
+import { getDivisions } from "@/modules/workflow/cycle";
+import { classOf } from "@/modules/workflow/divisions";
 import { DivisionFilter } from "./division-filter";
 
-// The branch is the department, so the list is already one branch.
 export default async function UnteamedPage({ searchParams }: { searchParams: Promise<{ division?: string; random?: string }> }) {
   const viewer = await pageViewer("super_admin");
   if (!viewer.scope.cycleId) redirect("/admin/cycle");
   const { division, random } = await searchParams;
-  const [students, divisions] = await Promise.all([listUnteamed(viewer, division || undefined), listDivisions(viewer)]);
+  const [students, divisions] = await Promise.all([listUnteamed(viewer, division || undefined), getDivisions(viewer)]);
   // The confirm form carries exactly these teams; loading the page again shuffles again.
   const preview = random ? makeTeams(students) : [];
-  const label = (s: (typeof students)[number]) => `${s.name} ${s.division ?? ""} ${s.rollNumber ?? ""}`;
+  const label = (s: (typeof students)[number]) => `${s.name} ${classOf(s)} ${s.rollNumber ?? ""}`;
 
   return (
     <Shell viewer={viewer} title="Unteamed students" subtitle={`Students without a team: ${students.length}`}>
-      <DivisionFilter value={division ?? ""} divisions={divisions.map((d) => d.name)} />
+      <DivisionFilter value={division ?? ""} divisions={Object.entries(divisions).flatMap(([branch, list]) => list.map((division) => classOf({ branch, division })))} />
 
       {!students.length && (
         <Empty icon={UserRoundCheckIcon} title="Everyone is in a team">

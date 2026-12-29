@@ -34,8 +34,8 @@ export function PushButton({ publicKey }: { publicKey: string }) {
   }
 
   return (
-    <div className="flex flex-col items-start gap-1">
-      <Button variant="outline" onClick={turnOn} pending={sending}>
+    <div className="flex flex-col items-start gap-1 max-sm:w-full">
+      <Button variant="outline" onClick={turnOn} pending={sending} className="max-sm:w-full">
         Turn on push messages
       </Button>
       {message && <p role="status" className="text-sm">{message}</p>}

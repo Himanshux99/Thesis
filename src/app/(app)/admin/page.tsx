@@ -180,7 +180,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   const now = new Date();
   const round = cycle.rounds.find((r) => r.deadline > now) ?? cycle.rounds.at(-1);
   const coming = [
-    { title: "Team formation", color: "#f7960f", date: cycle.formationDeadline, done: teamed, all: teamed + unteamed.length, what: "students in teams" },
+    { title: "Team formation", color: "#12a5b8", date: cycle.formationDeadline, done: teamed, all: teamed + unteamed.length, what: "students in teams" },
     { title: "Mentor ranking", color: "#8f74e0", date: cycle.rankingDeadline, done: ranked, all: total, what: "teams ranked" },
     { title: `Allocation round ${round?.number ?? 1}`, color: "#2f7bf6", date: round?.deadline, done: matched, all: total, what: "teams matched" },
   ];
@@ -266,7 +266,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
               total={total}
               segments={[
                 { label: "Has not ranked", value: total - matched - ready, color: "#d2d2d2" },
-                { label: "Ranked, ready", value: ready, color: "#f7960f" },
+                { label: "Ranked, ready", value: ready, color: "#2f7bf6" },
                 { label: "Has a mentor", value: matched, color: "#0b9d58" },
               ]}
             />

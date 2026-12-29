@@ -8,13 +8,9 @@ import { Shell } from "@/components/shell";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { Textarea } from "@/components/ui/textarea";
-import { getCycle } from "@/modules/allocation";
-import type { Viewer } from "@/modules/auth/guard";
 import { pageViewer } from "@/modules/auth/page-viewer";
-import { markingOf } from "@/modules/reviews/marking";
-import { reviewName } from "@/modules/workflow/forms";
-import { listCycles, listDivisions, listDomains } from "@/modules/workflow/cycle";
+import { SetUpBatch } from "./set-up-batch";
+import { listCycles } from "@/modules/workflow/cycle";
 
 export default async function CyclePage() {
   const viewer = await pageViewer("super_admin");
@@ -46,6 +42,8 @@ export default async function CyclePage() {
               <span className="min-w-0 font-medium break-words">
                 {c.name} <Status tone={c.active ? "done" : "neutral"}>{c.active ? "Open" : "Closed"}</Status>
               </span>
+              <span className="flex items-center gap-2">
+              <SetUpBatch id={c.id} name={c.name} />
               <ApiForm
                 key={String(c.active)}
                 url="/api/admin/cycles"
@@ -57,6 +55,7 @@ export default async function CyclePage() {
               >
                 <input type="hidden" name={c.active ? "close" : "reopen"} value={c.id} />
               </ApiForm>
+              </span>
             </li>
           ))}
         </ul>
@@ -84,91 +83,6 @@ export default async function CyclePage() {
         </Panel>
       )}
       </div>
-      {viewer.scope.cycleId && <Settings viewer={viewer} />}
     </Shell>
-  );
-}
-
-async function Settings({ viewer }: { viewer: Viewer }) {
-  const [cycle, domains, divisions] = await Promise.all([getCycle(viewer), listDomains(viewer), listDivisions(viewer)]);
-  const marking = markingOf(cycle);
-  const lists = [
-    { list: "domain", title: "Domains", items: domains.map((d) => ({ value: d.id, name: d.name, domain: d })) },
-    { list: "division", title: "Divisions", items: divisions.map((d) => ({ value: d.name, name: d.name, domain: undefined })) },
-  ];
-  const listPanel = ({ list, title, items }: (typeof lists)[number]) => (
-    <Panel key={list} data-testid={`list-${list}`} title={title}>
-          {!items.length && <p className="text-muted-foreground">No {title.toLowerCase()} yet. Students need them, so add the first below.</p>}
-          <div className={list === "domain" ? "grid gap-3 empty:hidden sm:grid-cols-2 lg:grid-cols-3" : "flex flex-col divide-y empty:hidden"}>
-            {items.map((item) => (
-              <div key={item.value} className={list === "domain" ? "flex items-start justify-between gap-2 rounded-xl border bg-white px-4 py-3 shadow-soft" : "flex items-center justify-between gap-2 py-2"}>
-                <span className="min-w-0 break-words">
-                  <span>{item.name}</span> {item.domain && !item.domain.active && <Status>Inactive</Status>}
-                  {item.domain && <span className="block text-xs text-muted-foreground">Chosen by {item.domain._count.teams} teams</span>}
-                  {item.domain && <Manage id={item.value} name={item.name} active={item.domain.active} />}
-                </span>
-                <ApiForm url="/api/admin/lists" label="Remove" variant="ghost" compact done="Removed" confirm={`Remove ${item.name}?`}>
-                  <input type="hidden" name="list" value={list} />
-                  <input type="hidden" name="action" value="remove" />
-                  <input type="hidden" name="value" value={item.value} />
-                </ApiForm>
-              </div>
-            ))}
-          </div>
-          <ApiForm key={items.length} url="/api/admin/lists" label={`Add ${list}`} done={`${title.slice(0, -1)} added`} className="max-w-sm">
-            <input type="hidden" name="list" value={list} />
-            <input type="hidden" name="action" value="add" />
-            <Label htmlFor={`new-${list}`}>New {list}</Label>
-            <Input id={`new-${list}`} name="value" required maxLength={100} />
-          </ApiForm>
-      </Panel>
-  );
-  return (
-    <>
-      {listPanel(lists[0])}
-
-      <div className="grid items-start gap-4 lg:grid-cols-2">
-        {listPanel(lists[1])}
-        {(["1", "2", "3"] as const).map((review) => (
-          <Panel key={review} title={`${reviewName(Number(review))} marking`}>
-              <ApiForm key={JSON.stringify(marking[review])} url="/api/admin/marking" label={`Save ${reviewName(Number(review))} marking`} done="Marking saved">
-                <input type="hidden" name="review" value={review} />
-                <Label htmlFor={`marking-${review}`}>One per line, as Name: maximum</Label>
-                <Textarea
-                  id={`marking-${review}`}
-                  name="categories"
-                  required
-                  maxLength={1000}
-                  defaultValue={marking[review].map((c) => `${c.name}: ${c.max}`).join("\n")}
-                />
-              </ApiForm>
-          </Panel>
-        ))}
-      </div>
-    </>
-  );
-}
-
-function Manage({ id, name, active }: { id: string; name: string; active: boolean }) {
-  const hidden = (action: string) => (
-    <>
-      <input type="hidden" name="list" value="domain" />
-      <input type="hidden" name="action" value={action} />
-      <input type="hidden" name="value" value={id} />
-    </>
-  );
-  return (
-    <details>
-      <summary className="cursor-pointer py-1 text-sm font-medium">Edit</summary>
-      <div className="flex flex-col gap-2">
-        <ApiForm key={name} url="/api/admin/lists" label="Rename" variant="outline" compact done="Renamed">
-          {hidden("rename")}
-          <Input name="name" aria-label={`New name for ${name}`} defaultValue={name} required maxLength={100} />
-        </ApiForm>
-        <ApiForm key={String(active)} url="/api/admin/lists" label={active ? "Deactivate" : "Activate"} variant="outline" compact done="Saved">
-          {hidden(active ? "deactivate" : "activate")}
-        </ApiForm>
-      </div>
-    </details>
   );
 }

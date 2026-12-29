@@ -12,7 +12,8 @@ import { Label } from "@/components/ui/label";
 import { pageViewer } from "@/modules/auth/page-viewer";
 import { listUsers } from "@/modules/users/admin";
 import { isMentor } from "@/modules/users/roles";
-import { listDivisions, listDomains } from "@/modules/workflow/cycle";
+import { classOf } from "@/modules/workflow/divisions";
+import { getDivisions, listDomains } from "@/modules/workflow/cycle";
 
 const roleText = { student: "Student", mentor: "Mentor", super_admin: "Admin" };
 
@@ -20,7 +21,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
   const viewer = await pageViewer("super_admin");
   if (!viewer.scope.cycleId) redirect("/admin/cycle");
   const q = (await searchParams).q ?? "";
-  const [users, domains, divisions] = await Promise.all([listUsers(viewer), listDomains(viewer), listDivisions(viewer)]);
+  const [users, domains, divisions] = await Promise.all([listUsers(viewer), listDomains(viewer), getDivisions(viewer)]);
   const found = (u: (typeof users)[number]) => `${u.name} ${u.email} ${u.rollNumber ?? ""} ${roleText[u.role]}`;
   const rows = users.map((user) => ({
     key: user.id,
@@ -35,7 +36,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                   </p>
                   <p className="text-muted-foreground">
                     {user.email}
-                    {user.division && `, division ${user.division}`}
+                    {user.division && `, ${classOf(user)}`}
                     {user.rollNumber && `, ${user.rollNumber}`}
                   </p>
                   {isMentor(user) && user.expertise.length > 0 && (
@@ -68,14 +69,14 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                       </ApiForm>
                       {user.role === "student" && user.cycleId === viewer.scope.cycleId && (
                         <ApiForm
-                          key={`${user.division} ${user.rollNumber}`}
+                          key={`${classOf(user)} ${user.rollNumber}`}
                           url={`/api/admin/users/${user.id}`}
                           label="Save details"
                           variant="outline"
                           done="Details saved"
                         >
                           <input type="hidden" name="action" value="details" />
-                          <DetailsFields id={user.id} divisions={divisions} division={user.division} rollNumber={user.rollNumber} />
+                          <DetailsFields id={user.id} table={divisions} branch={user.branch} division={user.division} rollNumber={user.rollNumber} />
                         </ApiForm>
                       )}
                       {isMentor(user) && domains.length > 0 && (
@@ -125,7 +126,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                         <ApiForm
                           url={`/api/admin/users/${user.id}`}
                           label="Delete account"
-                          variant="destructive"
+                          variant="danger"
                           compact
                           done="Account deleted"
                           confirm={`Permanently delete ${user.name}? This cannot be undone. Their messages, topic history, review entries and marks are erased, a mentor is removed from every team in all batches, and a team with no other member is deleted with its files and marks. Disable keeps all of this.`}

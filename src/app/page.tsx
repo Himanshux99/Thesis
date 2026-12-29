@@ -46,7 +46,7 @@ const FEATURES = [
     text: "Rank the mentors you want, by their expertise. They answer round by round.",
     mini: ["Image Processing", "AI, ML & NLP", "Web Development"].map((domain, i) => (
       <div key={domain} className={LINE}>
-        <span className="flex size-[26px] items-center justify-center rounded-full bg-[#ffd9c8] text-xs font-semibold text-[#8a2a00]">{i + 1}</span>
+        <span className="flex size-[26px] items-center justify-center rounded-full bg-[#cfe3fb] text-xs font-semibold text-[#004a99]">{i + 1}</span>
         {domain}
         <span className="ml-auto text-muted-foreground">Choice {i + 1}</span>
       </div>
@@ -154,7 +154,7 @@ function Preview() {
                 <Stat label="Unteamed" value={5} icon={UsersRoundIcon} />
               </div>
               <div className="grid grid-cols-3 gap-3.5">
-                <Folder title="Team formation" color="#f7960f" when="Ended" done={91} all={96} what="students in teams" />
+                <Folder title="Team formation" color="#12a5b8" when="Ended" done={91} all={96} what="students in teams" />
                 <Folder title="Mentor ranking" color="#8f74e0" when="Ended" done={21} all={24} what="teams ranked" />
                 <Folder title="Allocation round 1" color="#2f7bf6" when="In progress" done={15} all={24} what="teams matched" />
               </div>
@@ -179,7 +179,7 @@ function Preview() {
               total={24}
               segments={[
                 { label: "Has not ranked", value: 3, color: "#d2d2d2" },
-                { label: "Ranked, ready", value: 6, color: "#f7960f" },
+                { label: "Ranked, ready", value: 6, color: "#2f7bf6" },
                 { label: "Has a mentor", value: 15, color: "#0b9d58" },
               ]}
             />
