@@ -33,10 +33,15 @@ Next.js, TypeScript, Prisma, PostgreSQL (Supabase), Better Auth, shadcn/ui, Tail
 - The admin sets the number of rounds and each deadline.
 - A missed deadline auto-rejects. A rejected team goes to its next mentor at once, expiring at the next round's deadline.
 - Rejected in the last round: manual matching.
+- Students see no mentor accept, decline or expiry until the last round's deadline passes or the admin ends allocation (`Cycle.resultsHeldSince`). Answering every request early, or withdrawing, shows nothing.
 - Incomplete teams (under 3 members or unlocked) need super admin approval.
 - Leftover students: admin creates teams by branch and division, or generates random teams preferring the same division and branch.
+- A mentor approves one topic per team, and can undo a mistaken approval until the team submits a review. The signed form then moves to project files.
+- One admin runs several branches in the same batch. Each batch has its own branch and division table; students pick both.
+- Remove and delete actions are red (`variant="danger"`), never a bordered button. Removing one item from a list shows a dustbin icon (`icon` on `ApiForm`, or `Trash2Icon`) with an accessible name; bigger actions (delete team, account, form) keep red text.
 - Mobile responsive throughout.
 - A cycle is a batch; several can be open. Never assume one active cycle per department: use the viewer's selected batch, or the team's own `cycleId`.
 - Students and mentors read earlier batches; promotion never changes old teams or marks.
+- Each batch has its own domains, and mentor expertise is per batch. A new batch copies both from the one on screen.
 
 Other defaults are in `docs/PLAN.md`.

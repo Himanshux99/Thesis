@@ -31,7 +31,7 @@ What the site uses today, taken from the code. Last checked 28 December 2026.
 No realtime service. The browser polls:
 
 - Chat asks for new messages every 4 seconds (`src/components/topics/chat.tsx`).
-- Pages reload their data when you return to the tab, and some also every 30 seconds (`src/components/auto-refresh.tsx`).
+- The student home, topics and reviews pages and the mentor's team page reload their data when you return to the tab, and every 30 seconds (the home page only while an answer is expected) (`src/components/auto-refresh.tsx`).
 
 ## UI
 
@@ -41,7 +41,7 @@ No realtime service. The browser polls:
 | shadcn/ui on Base UI | Buttons, inputs, dialogs, toasts |
 | Motion | Animations |
 | Lucide | Icons |
-| Public Sans (`next/font/google`) | Font |
+| Inter Tight, Instrument Serif (`next/font/google`) | Fonts |
 
 ## Hosting and scheduled jobs
 
