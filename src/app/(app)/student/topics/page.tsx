@@ -1,3 +1,4 @@
+import { AutoRefresh } from "@/components/auto-refresh";
 import { Empty, LINK } from "@/components/blocks";
 import { Shell } from "@/components/shell";
 import Link from "next/link";
@@ -21,6 +22,7 @@ export default async function StudentTopicsPage() {
   }
   return (
     <Shell viewer={viewer} title="Topics and chat" back={{ href: "/student", label: "Back to team" }}>
+      <AutoRefresh poll />
       <TopicsView data={await topicPage(viewer, team.id)} viewer={viewer} />
     </Shell>
   );

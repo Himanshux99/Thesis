@@ -10,7 +10,7 @@ test("set up a cycle, add a mentor, join by link, make teams, then two reviews w
   const [mentor] = w.mentors;
 
   const office = await logIn(browser, admin.email);
-  await go(office, "Batches");
+  await go(office, "Batch setup");
   await office.getByLabel("New domain").fill("Web");
   await office.getByRole("button", { name: "Add domain" }).click();
   await expect(office.getByTestId("list-domain").getByText("Web", { exact: true })).toBeVisible();
@@ -83,17 +83,38 @@ test("set up a cycle, add a mentor, join by link, make teams, then two reviews w
 
   const guide = await logIn(browser, mentor.email);
   for (const number of [1, 2]) {
-    await leader.goto("/student/reviews");
+    // Home names the current step and leads to it.
+    await leader.goto("/student");
+    await expect(leader.getByRole("heading", { name: `Add your contribution to Review ${number}` })).toBeVisible();
+    await fitsScreen(leader);
+    await leader.getByRole("link", { name: `Go to Review ${number}` }).click();
+    await expect(leader).toHaveURL(new RegExp(`/student/reviews#review-${number}$`));
     const form = leader.getByTestId(`review-${number}`);
+    await expect(form.getByRole("button", { name: `Submit Review ${number}` })).toBeDisabled();
     for (const user of [a, b]) {
+      if (user === b) {
+        await form.getByRole("button", { name: "Add contribution of another member" }).click();
+        await form.getByLabel("Whose contribution?").selectOption({ label: b.name });
+      }
       await form.getByLabel(`Contribution of ${user.name}`).fill("Did a part");
       await form.getByLabel(`Contribution of ${user.name}`).locator("xpath=..").getByRole("button", { name: "Save entry" }).click();
     }
     await expect(form.getByText("Every member needs an entry first.")).toBeHidden();
-    await form.getByLabel("Project completion, %").fill(String(number * 40));
+    // The leader can attach a file to any saved entry, a teammate's included.
+    await expect(form.getByLabel("Attach a file")).toHaveCount(2);
+    // A teammate reads what is already written, without being able to edit it.
+    await member.goto("/student/reviews");
+    await expect(member.getByTestId(`review-${number}`).getByRole("paragraph").filter({ hasText: "Did a part" })).toHaveCount(2);
+    // A saved entry is text with a pencil, and only for your own unless you lead.
+    await expect(member.getByTestId(`review-${number}`).getByRole("button", { name: /^Edit .*contribution$/ })).toHaveCount(1);
+    await expect(form.getByRole("button", { name: "Save entry" })).toHaveCount(0);
+    await form.getByLabel("Project completion").fill(String(number * 40));
     await form.getByRole("button", { name: `Submit Review ${number}` }).click();
     await yes(leader);
     await expect(form.getByText("Submitted, waiting for the mentor")).toBeVisible();
+    await expect(form.getByRole("button", { name: "Save changes" })).toBeHidden();
+    await form.getByText("Edit review").click();
+    await expect(form.getByRole("button", { name: "Save changes" })).toBeVisible();
     await fitsScreen(leader);
 
     await guide.goto(`/mentor/teams/${team.id}`);
@@ -110,7 +131,8 @@ test("set up a cycle, add a mentor, join by link, make teams, then two reviews w
   }
 
   await member.goto("/student/reviews");
-  await expect(member.getByTestId("review-2").getByText(`${a.name}: 20 / 25`)).toBeVisible();
+  await member.getByRole("tab", { name: /Review 2/ }).click();
+  await expect(member.getByTestId("review-2").getByRole("row", { name: a.name })).toContainText("20 / 25");
   await go(member, /Notifications/);
   await expect(member.getByText("Review 2 is completed. Your marks are in")).toBeVisible();
   await fitsScreen(member);

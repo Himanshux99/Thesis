@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Fragment, Suspense } from "react";
 import { hasRole, type Viewer } from "@/modules/auth/guard";
 import { unreadCount } from "@/modules/notifications";
+import { acceptedTeams } from "@/modules/allocation";
 import { Initials } from "./blocks";
 import { BatchSwitcher } from "./batch-switcher";
 import { Frame, Page } from "./frame";
@@ -11,7 +12,7 @@ import { Badge, Nav } from "./nav";
 
 const ADMIN_LINKS: [string, string[][]][] = [
   ["Allocation", [["/admin", "Teams"], ["/admin/mentors", "Mentors"], ["/admin/timeline", "Forms & timeline"]]],
-  ["Setup", [["/admin/cycle", "Batches"], ["/admin/users", "Users"], ["/admin/students", "Unteamed"]]],
+  ["Setup", [["/admin/cycle", "Batches"], ["/admin/batch", "Batch setup"], ["/admin/users", "Users"], ["/admin/students", "Unteamed"]]],
   ["Results", [["/admin/marks", "Marks"], ["/notifications", "Notifications"]]],
 ];
 const HOME = { student: "Home", mentor: "My teams" };
@@ -21,13 +22,14 @@ export function Sidebar({ viewer, children }: { viewer: Viewer; children: React.
   const { user } = viewer;
   // Not awaited: the badge streams in, and the page does not wait for it.
   const unread = unreadCount(user.id);
+  const teams = hasRole(user, "mentor") ? acceptedTeams(viewer) : undefined;
   const groups: [string, string[][]][] =
     user.role === "super_admin"
       ? ADMIN_LINKS.map(([title, links]) => [title, title === "Allocation" && hasRole(user, "mentor") ? [...links, ["/mentor", "Mentoring"]] : links])
       : [["Overview", [[`/${user.role}`, HOME[user.role]], ...(user.role === "student" ? STUDENT_LINKS : []), ["/notifications", "Notifications"]]]];
   return (
     <Frame
-      nav={<Nav groups={groups} unread={unread} />}
+      nav={<Nav groups={groups} unread={unread} teams={teams} />}
       badge={
         <Suspense fallback={null}>
           <Badge count={unread} />

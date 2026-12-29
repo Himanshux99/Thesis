@@ -12,6 +12,10 @@ export function MentorPicker({ mentors, count, saved, until }: { mentors: Mentor
   const [chosen, setChosen] = useState(() => saved.filter((id) => mentors.some((m) => m.id === id && !m.full)).slice(0, count));
   const toggle = (id: string) => setChosen((now) => (now.includes(id) ? now.filter((c) => c !== id) : [...now, id]));
 
+  // Chosen mentors lead, in rank order; the rest keep their place (the sort is stable).
+  const place = (id: string) => (chosen.includes(id) ? chosen.indexOf(id) : chosen.length);
+  const ordered = [...mentors].sort((a, b) => place(a.id) - place(b.id));
+
   return (
     <ApiForm
       url="/api/teams/preferences"
@@ -26,10 +30,10 @@ export function MentorPicker({ mentors, count, saved, until }: { mentors: Mentor
       }
     >
       <p className="text-muted-foreground">
-        Click {count} mentors in your order of preference. Click one again to remove it. You can change this until {until ?? "allocation starts"}.
+        Click {count} mentors in your order of preference. Your choices move to the top. Click one again to remove it. You can change this until {until ?? "allocation starts"}.
       </p>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {mentors.map((mentor) => {
+        {ordered.map((mentor) => {
           const rank = chosen.indexOf(mentor.id) + 1;
           return (
             <button
@@ -40,7 +44,7 @@ export function MentorPicker({ mentors, count, saved, until }: { mentors: Mentor
               onClick={() => toggle(mentor.id)}
               className={cn(
                 "flex min-w-0 cursor-pointer items-start gap-3 rounded-[10px] border border-white bg-white p-3.5 text-left shadow-soft transition-colors enabled:hover:border-input focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50",
-                rank && "border-brand bg-[#fff8f4] enabled:hover:border-brand",
+                rank && "border-brand bg-[#f4f9ff] enabled:hover:border-brand",
               )}
             >
               <span

@@ -62,10 +62,10 @@ export function MarkdownField({ id, name, defaultValue = "" }: { id: string; nam
           e.preventDefault();
           insert(tool);
         }}
-        className={preview ? "hidden" : "min-h-40"}
+        className={preview ? "hidden" : "min-h-64 md:text-base"}
       />
       {preview && (
-        <div className="min-h-40 rounded-lg border bg-white p-3">
+        <div className="min-h-64 rounded-lg border bg-white p-3">
           <Markdown>{value}</Markdown>
         </div>
       )}

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Suspense, use, useRef } from "react";
+import { Fragment, Suspense, use, useRef } from "react";
 import { BellIcon } from "@/components/icons/bell";
 import { CalendarCogIcon } from "@/components/icons/calendar-cog";
 import { CalendarDaysIcon } from "@/components/icons/calendar-days";
@@ -15,6 +15,7 @@ import { UsersIcon } from "@/components/icons/users";
 import { UsersRoundIcon } from "@/components/icons/users-round";
 import { cn } from "@/lib/utils";
 import { LinkPending } from "./link-pending";
+import { TeamTree } from "./team-tree";
 
 type AnimatedIcon = React.ForwardRefExoticComponent<
   React.HTMLAttributes<HTMLDivElement> & React.RefAttributes<{ startAnimation: () => void; stopAnimation: () => void }>
@@ -25,6 +26,7 @@ const ICONS: Record<string, AnimatedIcon> = {
   "/admin/mentors": GraduationCapIcon,
   "/admin/timeline": CalendarDaysIcon,
   "/admin/cycle": CalendarCogIcon,
+  "/admin/batch": ClipboardCheckIcon,
   "/admin/users": UsersIcon,
   "/admin/students": UserPlusIcon,
   "/admin/marks": ClipboardCheckIcon,
@@ -35,15 +37,23 @@ const ICONS: Record<string, AnimatedIcon> = {
   "/notifications": BellIcon,
 };
 
-export function Nav({ groups, unread }: { groups: [string, string[][]][]; unread: Promise<number> }) {
+export function Nav({ groups, unread, teams }: { groups: [string, string[][]][]; unread: Promise<number>; teams?: Promise<{ id: string; name: string }[]> }) {
   const path = usePathname();
   return (
     <nav aria-label="Main" className="flex flex-col">
       {groups.map(([title, links]) => (
         <div key={title} className="flex flex-col gap-0.5">
-          <p className="mt-4 mb-1 ml-2.5 text-[13px] text-muted-foreground">{title}</p>
+          <p className="mt-3 mb-1 ml-2.5 text-[13px] text-muted-foreground">{title}</p>
           {links.map(([href, label]) => (
-            <NavLink key={href} href={href} label={label} here={href === "/admin" || href === "/student" ? path === href : path.startsWith(href)} unread={unread} />
+            <Fragment key={href}>
+              {/* A team's page is marked in the tree, not on "My teams" as well. */}
+              <NavLink href={href} label={label} here={["/admin", "/student", "/mentor"].includes(href) ? path === href : path.startsWith(href)} unread={unread} />
+              {href === "/mentor" && teams && (
+                <Suspense fallback={null}>
+                  <TeamTree teams={teams} path={path} />
+                </Suspense>
+              )}
+            </Fragment>
           ))}
         </div>
       ))}
@@ -66,7 +76,7 @@ function NavLink({ href, label, here, unread }: { href: string; label: string; h
       onFocus={play}
       onBlur={stop}
       className={cn(
-        "flex min-h-[38px] items-center gap-2.5 rounded-lg border border-transparent px-2.5 text-[14.5px] transition-colors",
+        "flex min-h-9 items-center gap-2.5 rounded-lg border border-transparent px-2.5 text-[14.5px] transition-colors",
         here ? "bg-white font-medium shadow-lift [&>:first-child]:text-brand" : "hover:bg-accent has-data-pending:bg-accent",
       )}
     >

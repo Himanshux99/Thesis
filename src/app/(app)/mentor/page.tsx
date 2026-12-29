@@ -1,3 +1,4 @@
+import { classOf } from "@/modules/workflow/divisions";
 import { InboxIcon } from "lucide-react";
 import { CalendarDaysIcon } from "@/components/icons/calendar-days";
 import { MessageSquareIcon } from "@/components/icons/message-square";
@@ -27,7 +28,10 @@ export default async function MentorPage() {
     ["Total requests", requests.length + closed.length],
   ] as const;
   // Requests waiting for an answer come first.
-  const sorted = [...requests].sort((a, b) => Number(a.status === "accepted") - Number(b.status === "accepted"));
+  const sections = [
+    ["Pending requests", requests.filter((r) => r.status !== "accepted")],
+    ["Accepted teams", requests.filter((r) => r.status === "accepted")],
+  ] as const;
   return (
     <Shell viewer={viewer} title="My teams">
       <Stats items={stats} />
@@ -41,56 +45,64 @@ export default async function MentorPage() {
           New requests appear here and in your notifications.
         </Empty>
       )}
-      <div className="grid items-start gap-4 md:gap-6 lg:grid-cols-2">
-        {sorted.map((request) => (
-          <Panel
-            key={request.id}
-            className={request.status === "accepted" ? undefined : "ring-2 ring-warning/50"}
-            title={<span className="font-mono tracking-wider">{request.team.groupId ? `${request.team.groupId} (${request.team.code})` : request.team.code}</span>}
-            aside={request.status === "accepted" ? <Status tone="done">Accepted</Status> : <Status tone="wait">Needs your answer</Status>}
-          >
-            <ul className="flex flex-col divide-y">
-              {request.team.members.map(({ user }) => (
-                <li key={user.id} className="flex flex-wrap justify-between gap-x-3 py-2 break-words">
-                  <span className="font-medium">{user.name}</span>
-                  <span className="text-muted-foreground">
-                    {user.division} {user.rollNumber}
-                  </span>
-                </li>
+      {sections.map(
+        ([heading, list]) =>
+          list.length > 0 && (
+            <section key={heading} className="flex flex-col gap-3">
+              <h2 className="text-lg font-medium tracking-tight">
+                {heading} ({list.length})
+              </h2>
+              {list.map((request) => (
+                <Panel
+                  key={request.id}
+                  className={request.status === "accepted" ? undefined : "ring-2 ring-warning/50"}
+                  title={<span className="font-mono tracking-wider">{request.team.groupId ? `${request.team.groupId} (${request.team.code})` : request.team.code}</span>}
+                  aside={request.status === "accepted" ? <Status tone="done">Accepted</Status> : <Status tone="wait">Needs your answer</Status>}
+                >
+                  <ul className="grid gap-x-8 sm:grid-cols-2">
+                    {request.team.members.map(({ user }) => (
+                      <li key={user.id} className="flex min-w-0 flex-wrap justify-between gap-x-3 border-b py-2 break-words">
+                        <span className="font-medium">{user.name}</span>
+                        <span className="text-muted-foreground">
+                          {classOf(user)} {user.rollNumber}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  {request.status === "accepted" && (
+                    <>
+                      <p className="break-words">{request.team.topics[0]?.title ?? <span className="text-muted-foreground">No approved topic yet</span>}</p>
+                      <Progress reviews={request.team.reviews} />
+                    </>
+                  )}
+                  {request.status === "accepted" ? (
+                    <Link href={`/mentor/teams/${request.teamId}`} className={cn(buttonVariants({ variant: "outline" }), "w-full sm:w-auto sm:self-start")}>
+                      <MessageSquareIcon aria-hidden="true" />
+                      Topics, reviews and chat
+                      <LinkPending />
+                    </Link>
+                  ) : (
+                    <>
+                      <p className="rounded-lg bg-muted p-3">
+                        You are choice {request.rank}. Answer by {showTime(cycle.rounds[request.round - 1].deadline)}, or the team moves on.
+                      </p>
+                      <div className="flex flex-col gap-2 sm:flex-row">
+                        <ApiForm url={`/api/mentor/requests/${request.id}/accept`} label="Accept" done="Team accepted" confirm="Accept this team? You can remove it later from its page." />
+                        <ApiForm
+                          url={`/api/mentor/requests/${request.id}/reject`}
+                          label="Reject"
+                          variant="outline"
+                          done="Request rejected"
+                          confirm="Reject this team? This cannot be undone."
+                        />
+                      </div>
+                    </>
+                  )}
+                </Panel>
               ))}
-            </ul>
-            {request.status === "accepted" && (
-              <>
-                <p className="break-words">{request.team.topics[0]?.title ?? <span className="text-muted-foreground">No approved topic yet</span>}</p>
-                <Progress reviews={request.team.reviews} />
-              </>
-            )}
-            {request.status === "accepted" ? (
-              <Link href={`/mentor/teams/${request.teamId}`} className={cn(buttonVariants({ variant: "outline" }), "w-full")}>
-                <MessageSquareIcon aria-hidden="true" />
-                Topics, reviews and chat
-                <LinkPending />
-              </Link>
-            ) : (
-              <>
-                <p className="rounded-lg bg-muted p-3">
-                  You are choice {request.rank}. Answer by {showTime(cycle.rounds[request.round - 1].deadline)}, or the team moves on.
-                </p>
-                <div className="flex flex-col gap-2 sm:flex-row">
-                  <ApiForm url={`/api/mentor/requests/${request.id}/accept`} label="Accept" done="Team accepted" confirm="Accept this team? You can remove it later from its page." />
-                  <ApiForm
-                    url={`/api/mentor/requests/${request.id}/reject`}
-                    label="Reject"
-                    variant="outline"
-                    done="Request rejected"
-                    confirm="Reject this team? This cannot be undone."
-                  />
-                </div>
-              </>
-            )}
-          </Panel>
-        ))}
-      </div>
+            </section>
+          ),
+      )}
       {closed.length > 0 && (
         <details className={cn(SURFACE, "p-4")}>
           <summary className="cursor-pointer font-medium">Declined and unavailable requests ({closed.length})</summary>

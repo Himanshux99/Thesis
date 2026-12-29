@@ -74,22 +74,28 @@ export function InviteSearch({ invited }: { invited: string[] }) {
         </p>
       )}
       {result && !result.students.length && !unknown && <p className="text-sm">No student matches.</p>}
-      {result?.students.map((student) => (
-        <div key={student.email} className="flex flex-col gap-1">
-          <p className="break-words text-sm">
-            {student.name}, {student.email} {student.rollNumber}
-          </p>
-          {student.inTeam ? (
-            <p className="text-sm text-muted-foreground">Already in a team</p>
-          ) : invited.includes(student.email) ? (
-            <Sent />
-          ) : (
-            <ApiForm url="/api/teams/invites" label={`Invite ${student.name}`} done="Invite sent" variant="outline">
-              <input type="hidden" name="email" value={student.email} />
-            </ApiForm>
-          )}
-        </div>
-      ))}
+      {!!result?.students.length && (
+        <ul className="divide-y">
+          {result.students.map((student) => (
+            <li key={student.email} className="flex items-center justify-between gap-3 py-3">
+              <p className="min-w-0 break-words text-sm">
+                {student.name}, {student.email} {student.rollNumber}
+              </p>
+              {student.inTeam ? (
+                <p className="shrink-0 text-sm text-muted-foreground">Already in a team</p>
+              ) : invited.includes(student.email) ? (
+                <Button variant="outline" size="sm" disabled className="w-24">
+                  Invite sent
+                </Button>
+              ) : (
+                <ApiForm url="/api/teams/invites" label="Invite" ariaLabel={`Invite ${student.name}`} done="Invite sent" variant="outline" compact className="w-24 shrink-0 [&>button]:w-full">
+                  <input type="hidden" name="email" value={student.email} />
+                </ApiForm>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
       {result && !result.more && result.students.length === 5 && (
         <Button variant="ghost" onClick={() => setExpanded(wanted)} pending={more && !error} className="w-full sm:w-auto sm:self-start">
           See more

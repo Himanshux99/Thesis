@@ -20,12 +20,15 @@ export function turn({ topics, form, mentor, canAct }: Omit<Props, "children">):
   const count = `${waiting} ${waiting === 1 ? "topic" : "topics"}`;
   if (!canAct) return ["neutral", "Closed", "No topic was approved", ""];
   if (mentor) {
-    if (waiting) return ["accent", "Your turn", `Review ${count}`, "Open a topic with Read more to approve, reject or ask for changes."];
+    if (waiting) {
+      const next = `${waiting} of ${topics.length} ${waiting === 1 ? "is" : "are"} waiting for your answer. Use Review and take action on a topic to approve, reject or ask for changes.`;
+      return ["accent", "Your turn", "Choose one topic to approve", next];
+    }
     if (revise) return ["wait", "With the team", "Waiting for their changes", ""];
     return ["neutral", "With the team", "Waiting for a topic", ""];
   }
   const open = form.state === "open";
-  if (open && revise) return ["accent", "Your turn", `Revise “${revise.title}”`, "Tap Read more on the topic to see the feedback and edit it. Saving sends it back."];
+  if (open && revise) return ["accent", "Your turn", `Revise “${revise.title}”`, "Tap Respond to changes on the topic to edit it. Saving sends it back."];
   if (waiting) return ["wait", "With your mentor", `${count} waiting for an answer`, open ? "You can still edit or add topics." : ""];
   if (open) return ["accent", "Your turn", topics.length ? "Add a new topic" : "Add your first topic", "Three or more ideas are recommended."];
   if (form.state === "locked") return ["bad", "Deadline passed", "Topics can no longer be changed", ""];

@@ -1,12 +1,23 @@
+import { PencilIcon, Undo2Icon } from "lucide-react";
+import { classOf } from "@/modules/workflow/divisions";
+import Link from "next/link";
 import { ClipboardCheckIcon } from "@/components/icons/clipboard-check";
 import { ApiForm } from "@/components/api-form";
 import { LINK, Panel, Status, type Tone } from "@/components/blocks";
+import { ExternalLink } from "@/components/markdown";
 import { MeetLink } from "@/components/meet-link";
+import { TeamTabs } from "@/components/team-tabs";
 import { Upload } from "@/components/topics/upload";
+import { Donut } from "./donut";
+import { EntryEditor } from "./entry-editor";
+import { MemberPicker } from "./member-picker";
+import { PercentSlider } from "./percent-slider";
+import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { showTime } from "@/lib/time";
+import { cn } from "@/lib/utils";
 import type { Viewer } from "@/modules/auth/guard";
 import type { reviewPage } from "@/modules/reviews";
 import { CHOICES } from "@/modules/reviews/marking";
@@ -26,11 +37,53 @@ const statusText = {
 const statusTone: Record<keyof typeof statusText, Tone> = { in_progress: "neutral", submitted: "wait", rejected: "bad", completed: "done" };
 
 export function ReviewsView({ data, viewer }: { data: Data; viewer: Viewer }) {
-  return data.reviews.map((review) => (
-    <Panel key={review.number} data-testid={`review-${review.number}`} title={reviewName(review.number)}>
+  return (
+    <>
+      <RepoCard data={data} viewer={viewer} />
+      {/* Opens on the review the team is on. */}
+      <TeamTabs
+        key={data.team.id}
+        initial={reviewName((data.reviews.find((r) => r.data?.status !== "completed") ?? data.reviews[data.reviews.length - 1]).number)}
+        tabs={data.reviews.map((review) => ({
+          label: reviewName(review.number),
+          anchor: `review-${review.number}`,
+          done: review.data?.status === "completed",
+          content: <ReviewPanel data={data} viewer={viewer} review={review} />,
+        }))}
+      />
+    </>
+  );
+}
+
+export function RepoCard({ data, viewer }: { data: Data; viewer: Viewer }) {
+  const { githubUrl } = data.team;
+  return (
+    <Panel title="GitHub repository">
+      {githubUrl ? (
+        <p>
+          <ExternalLink href={githubUrl}>{githubUrl}</ExternalLink>
+        </p>
+      ) : (
+        <p className="text-muted-foreground">Not added yet. {viewer.user.role === "student" && "Add it on the Topics page after your topic is approved."}</p>
+      )}
+      <p className="text-sm text-muted-foreground">
+        The same link is used for every review.{githubUrl && viewer.user.role === "student" && !viewer.readOnly && data.team.cycle.active && (
+          <>
+            {" "}
+            You can change it on the <Link href="/student/topics" className={LINK}>Topics page</Link>.
+          </>
+        )}
+      </p>
+    </Panel>
+  );
+}
+
+export function ReviewPanel({ data, viewer, review }: Props) {
+  return (
+    <Panel id={`review-${review.number}`} data-testid={`review-${review.number}`} title={reviewName(review.number)}>
       <Body data={data} viewer={viewer} review={review} />
     </Panel>
-  ));
+  );
 }
 
 function Body({ data, viewer, review }: Props) {
@@ -44,7 +97,65 @@ function Body({ data, viewer, review }: Props) {
   }
   // A submitted review can still be improved, until the mentor completes it.
   const canEdit = isStudent && !viewer.readOnly && data.team.cycle.active && form.state === "open" && !blocker && status !== "completed";
+  // The one still standing is already shown in red above.
+  const earlier = status === "rejected" ? review.sentBack.slice(0, -1) : review.sentBack;
   const allWritten = data.members.every((m) => row?.contributions.some((c) => c.userId === m.userId));
+
+  const entryFor = (userId: string) => row?.contributions.find((c) => c.userId === userId);
+  const self = data.members.filter((m) => m.userId === viewer.user.id);
+  const others = data.members.filter((m) => m.userId !== viewer.user.id);
+
+  function entryOf(member: Data["members"][number], mine: boolean) {
+    const entry = entryFor(member.userId);
+    const id = `${number}-${member.userId}`;
+    const form = mine && (
+      <ApiForm key={entry?.text} url="/api/reviews/entry" label="Save entry" done="Entry saved">
+        <input type="hidden" name="teamId" value={data.team.id} />
+        <input type="hidden" name="number" value={number} />
+        <input type="hidden" name="userId" value={member.userId} />
+        <Label htmlFor={`entry-${id}`}>Contribution of {member.user.name}</Label>
+        <Textarea id={`entry-${id}`} name="text" required maxLength={5000} defaultValue={entry?.text} />
+      </ApiForm>
+    );
+    const attach = mine && entry && entry.uploads.length < 5 && (
+      <Upload id={`files-${id}`} label="Attach a file" teamId={data.team.id} topicId={null} contributionId={entry.id} />
+    );
+    return (
+      <div key={member.userId} className="flex flex-col gap-2 border-t pt-3">
+        {mine && entry ? (
+          <EntryEditor key={entry.text} name={member.user.name} text={entry.text}>
+            {form}
+          </EntryEditor>
+        ) : (
+          <>
+            <p className="break-words font-medium">{member.user.name}</p>
+            {mine ? form : <p className="break-words whitespace-pre-wrap">{entry?.text ?? "No entry yet."}</p>}
+            {mine && !entry && <p className="text-sm text-muted-foreground">Save the entry first, then you can attach a file.</p>}
+          </>
+        )}
+        {entry?.uploads.map((file) => (
+          <div key={file.id} className="flex items-center justify-between gap-2 rounded-lg border bg-white px-3 py-2">
+            <a href={`/api/files/${file.id}`} className={`${LINK} min-w-0 break-all`}>
+              {file.name}
+            </a>
+            {mine && <ApiForm url={`/api/files/${file.id}/remove`} label="Remove file" variant="danger" compact icon done="File removed" confirm={`Remove ${file.name}?`} />}
+          </div>
+        ))}
+        {attach}
+      </div>
+    );
+  }
+
+  function submitForm(label: string) {
+    return (
+      <ApiForm url="/api/reviews/submit" label={label} done="Review submitted" disabled={!allWritten} confirm="Submit this review to your mentor?">
+        <input type="hidden" name="teamId" value={data.team.id} />
+        <input type="hidden" name="number" value={number} />
+        <PercentSlider id={`completion-${number}`} label="Project completion" value={row?.completion} />
+        {!allWritten && <p className="text-sm text-muted-foreground">Every member needs an entry first.</p>}
+      </ApiForm>
+    );
+  }
 
   return (
     <>
@@ -54,54 +165,70 @@ function Body({ data, viewer, review }: Props) {
           {form.state === "locked" ? "The form closed on" : "Open until"} {showTime(form.deadline)}.
         </p>
       )}
-      {status === "rejected" && <p className="break-words">Reason: {row!.reason}</p>}
-      {row?.completion != null && <p>Project completion: {row.completion}%</p>}
+      {status === "rejected" && (
+        <div className="flex flex-col gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3">
+          <p className="flex items-center gap-2 font-semibold text-destructive">
+            <Undo2Icon className="size-4 shrink-0" aria-hidden="true" />
+            {isStudent ? "Your mentor sent this back. Fix it and submit again." : "Sent back to the team"}
+          </p>
+          <p className="rounded-md border bg-white px-3 py-2 font-medium break-words whitespace-pre-wrap">Reason: {row!.reason}</p>
+        </div>
+      )}
+      {!isStudent && earlier.length > 0 && (
+        <div className="flex flex-col gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3">
+          <p className="flex items-center gap-2 font-semibold text-warning">
+            <Undo2Icon className="size-4 shrink-0" aria-hidden="true" />
+            Sent back before. Check these were fixed.
+          </p>
+          <ol className="flex flex-col gap-2">
+            {earlier.map((r) => (
+              <li key={r.id} className="rounded-md border bg-white px-3 py-2">
+                <p className="font-medium break-words whitespace-pre-wrap">{r.reason}</p>
+                <p className="text-xs text-muted-foreground">{showTime(r.at)}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+      {row?.completion != null && !(!isStudent && status === "submitted" && data.team.cycle.active) && (
+        <div className="flex items-center gap-3">
+          <Donut percent={row.completion} />
+          <p className="font-medium">Project completion</p>
+        </div>
+      )}
       {row?.feedback && <p className="break-words whitespace-pre-wrap">Mentor&apos;s comment: {row.feedback}</p>}
       {row && <MeetLink url={row.meetLink} teamId={data.team.id} number={number} canSet={isLeader && data.team.cycle.active && !viewer.readOnly} />}
 
-      {data.members.map((member) => {
-        const entry = row?.contributions.find((c) => c.userId === member.userId);
-        const mine = canEdit && (isLeader || member.userId === viewer.user.id);
-        const id = `${number}-${member.userId}`;
-        return (
-          <div key={member.userId} className="flex flex-col gap-2 border-t pt-3">
-            <p className="break-words font-medium">{member.user.name}</p>
-            {!mine && <p className="break-words whitespace-pre-wrap">{entry?.text ?? "No entry yet."}</p>}
-            {entry?.uploads.map((file) => (
-              <div key={file.id} className="flex flex-col gap-1">
-                <a href={`/api/files/${file.id}`} className={`${LINK} break-all`}>
-                  {file.name}
-                </a>
-                {mine && <ApiForm url={`/api/files/${file.id}/remove`} label="Remove file" variant="ghost" compact done="File removed" confirm={`Remove ${file.name}?`} />}
-              </div>
-            ))}
-            {mine && (
-              <>
-                <ApiForm key={entry?.text} url="/api/reviews/entry" label="Save entry" done="Entry saved">
-                  <input type="hidden" name="teamId" value={data.team.id} />
-                  <input type="hidden" name="number" value={number} />
-                  <input type="hidden" name="userId" value={member.userId} />
-                  <Label htmlFor={`entry-${id}`}>Contribution of {member.user.name}</Label>
-                  <Textarea id={`entry-${id}`} name="text" required maxLength={5000} defaultValue={entry?.text} />
-                </ApiForm>
-                {entry && entry.uploads.length < 5 && (
-                  <Upload id={`files-${id}`} label="Attach a file" teamId={data.team.id} topicId={null} contributionId={entry.id} />
-                )}
-              </>
-            )}
-          </div>
-        );
-      })}
-
-      {canEdit && isLeader && (
-        <ApiForm url="/api/reviews/submit" label={`${status === "submitted" ? "Resubmit" : "Submit"} ${reviewName(number)}`} done="Review submitted" confirm="Submit this review to your mentor?">
-          <input type="hidden" name="teamId" value={data.team.id} />
-          <input type="hidden" name="number" value={number} />
-          <Label htmlFor={`completion-${number}`}>Project completion, %</Label>
-          <Input id={`completion-${number}`} name="completion" type="number" min={0} max={100} required defaultValue={row?.completion ?? ""} />
-          {!allWritten && <p className="text-sm text-muted-foreground">Every member needs an entry first.</p>}
-        </ApiForm>
+      {!canEdit ? (
+        data.members.map((m) => entryOf(m, false))
+      ) : (
+        <>
+          {self.map((m) => entryOf(m, true))}
+          {/* The leader can edit any written entry; a teammate only reads it. */}
+          {others.filter((m) => entryFor(m.userId)).map((m) => entryOf(m, isLeader))}
+          {isLeader && (
+            <MemberPicker
+              id={`teammate-${number}`}
+              members={others.filter((m) => !entryFor(m.userId)).map((m) => ({ userId: m.userId, name: m.user.name, form: entryOf(m, true) }))}
+            />
+          )}
+        </>
       )}
+
+      {canEdit &&
+        isLeader &&
+        (status !== "submitted" ? (
+          submitForm(`Submit ${reviewName(number)}`)
+        ) : (
+          // Keyed by the submission, so saving closes it again.
+          <details key={row!.submittedAt?.getTime()}>
+            <summary className={cn(buttonVariants({ variant: "outline" }), "w-full cursor-pointer list-none sm:w-fit [&::-webkit-details-marker]:hidden")}>
+              <PencilIcon aria-hidden="true" />
+              Edit review
+            </summary>
+            <div className="mt-3">{submitForm("Save changes")}</div>
+          </details>
+        ))}
 
       {isStudent && !frozen && form.state === "locked" &&
         (extension?.status === "pending" ? (
@@ -138,11 +265,15 @@ function Body({ data, viewer, review }: Props) {
           ) : (
             <>
               <Evaluate data={data} viewer={viewer} review={review} />
-              <ApiForm url="/api/reviews/reject" label="Send back" variant="outline" done="Sent back to the team" className="border-t pt-4">
+              <ApiForm url="/api/reviews/reject" label="Send back" variant="destructive" done="Sent back to the team" className="rounded-lg border border-destructive/40 bg-destructive/10 p-3">
+                <p className="flex items-center gap-2 font-semibold text-destructive">
+                  <Undo2Icon className="size-4 shrink-0" aria-hidden="true" />
+                  Something wrong? Send it back to the team
+                </p>
                 <input type="hidden" name="teamId" value={data.team.id} />
                 <input type="hidden" name="number" value={number} />
                 <Label htmlFor={`reject-${number}`}>Reason for sending it back</Label>
-                <Textarea id={`reject-${number}`} name="reason" required minLength={3} maxLength={2000} />
+                <Textarea id={`reject-${number}`} name="reason" className="bg-white" required minLength={3} maxLength={2000} />
               </ApiForm>
             </>
           )}
@@ -168,21 +299,68 @@ function Marks({ data, review }: Props) {
         </p>
       )}
       {row.remarks && <p className="break-words text-sm whitespace-pre-wrap">Remarks: {row.remarks}</p>}
-      {data.members.map((member) => {
-        const marks = row.marks.find((m) => m.userId === member.userId)?.marks as Record<string, number> | undefined;
-        if (!marks) return null;
-        return (
-          <div key={member.userId} className="text-sm">
-            <p className="break-words font-medium">
-              {member.user.name}: {Object.values(marks).reduce((a, b) => a + b, 0)} /{" "}
-              {review.categories.reduce((sum, c) => sum + c.max, 0)}
-            </p>
-            <p className="break-words text-muted-foreground">
-              {review.categories.map((c) => `${c.name} ${marks[c.name] ?? 0}/${c.max}`).join(", ")}
-            </p>
-          </div>
-        );
-      })}
+      <MarkGrid
+        categories={review.categories}
+        last="Total"
+        rows={data.members.flatMap((member) => {
+          const marks = row.marks.find((m) => m.userId === member.userId)?.marks as Record<string, number> | undefined;
+          if (!marks) return [];
+          const total = `${Object.values(marks).reduce((a, b) => a + b, 0)} / ${review.categories.reduce((sum, c) => sum + c.max, 0)}`;
+          return [{ id: member.userId, name: member.user.name, cells: review.categories.map((c) => marks[c.name] ?? 0), last: total }];
+        })}
+      />
+    </div>
+  );
+}
+
+// Students down, categories across. It scrolls sideways where they do not fit, with the names held in place.
+function MarkGrid({
+  categories,
+  rows,
+  last,
+}: {
+  categories: Review["categories"];
+  rows: { id: string; name: string; cells: React.ReactNode[]; last?: React.ReactNode }[];
+  last?: string; // heading of a closing column
+}) {
+  const name = "sticky left-0 z-10 bg-card px-2 py-2 text-left align-middle";
+  return (
+    <div className="overflow-x-auto rounded-lg border bg-card">
+      <table className="w-full border-collapse text-sm">
+        <thead className="bg-muted">
+          <tr>
+            <th scope="col" className={cn(name, "bg-muted font-medium")}>
+              Student
+            </th>
+            {categories.map((c) => (
+              <th key={c.name} scope="col" className="min-w-24 border-l px-2 py-2 text-center align-bottom font-medium">
+                {c.name}
+                <span className="block text-xs font-normal text-muted-foreground">out of {c.max}</span>
+              </th>
+            ))}
+            {last && (
+              <th scope="col" className="border-l px-2 py-2 text-center align-bottom font-medium">
+                {last}
+              </th>
+            )}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.id} className="border-t">
+              <th scope="row" className={cn(name, "max-w-40 break-words font-medium")}>
+                {r.name}
+              </th>
+              {r.cells.map((cell, i) => (
+                <td key={categories[i].name} className="border-l px-2 py-1.5 text-center">
+                  {cell}
+                </td>
+              ))}
+              {last && <td className="border-l px-2 py-1.5 text-center font-medium whitespace-nowrap">{r.last}</td>}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -215,7 +393,7 @@ function Evaluate({ data, review }: Props) {
         <>
           <p className="break-words text-sm">
             {new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium" })}. Division{" "}
-            {[...new Set(data.members.map((m) => m.user.division))].join(", ")}. Group {data.team.groupId}. Guide: {data.mentor}. Title:{" "}
+            {[...new Set(data.members.map((m) => classOf(m.user)))].join(", ")}. Group {data.team.groupId}. Guide: {data.mentor}. Title:{" "}
             {data.title}
           </p>
           {text("domain", "Domain of project", data.domains[0])}
@@ -223,28 +401,36 @@ function Evaluate({ data, review }: Props) {
           {text("nature", "Nature of project")}
         </>
       )}
-      <Label htmlFor={`percent-${number}`}>Completion percentage</Label>
-      <Input id={`percent-${number}`} name="completion" type="number" min={0} max={100} required defaultValue={row.completion ?? ""} />
+      <PercentSlider id={`percent-${number}`} label="Completion percentage" value={row.completion} />
       {categories.map((c) => (
         <input key={c.name} type="hidden" name="categories[]" value={c.name} />
       ))}
-      {data.members.map((member) => {
-        const given = row.marks.find((m) => m.userId === member.userId)?.marks as Record<string, number> | undefined;
-        return (
-          <fieldset key={member.userId} className="flex flex-col gap-1">
-            <legend className="mb-1 break-words font-medium">{member.user.name}</legend>
-            <input type="hidden" name="members[]" value={member.userId} />
-            {categories.map((c) => (
-              <label key={c.name} className="flex items-center justify-between gap-2 text-sm">
-                <span className="min-w-0 break-words">
-                  {c.name} ({c.max})
-                </span>
-                <Input name="marks[]" type="number" min={0} max={c.max} required defaultValue={given?.[c.name] ?? ""} className="w-20 shrink-0" />
-              </label>
-            ))}
-          </fieldset>
-        );
-      })}
+      {data.members.map((member) => (
+        <input key={member.userId} type="hidden" name="members[]" value={member.userId} />
+      ))}
+      <MarkGrid
+        categories={categories}
+        rows={data.members.map((member) => {
+          const given = row.marks.find((m) => m.userId === member.userId)?.marks as Record<string, number> | undefined;
+          return {
+            id: member.userId,
+            name: member.user.name,
+            cells: categories.map((c) => (
+              <Input
+                key={c.name}
+                name="marks[]"
+                type="number"
+                min={0}
+                max={c.max}
+                required
+                aria-label={`${member.user.name}: ${c.name}`}
+                defaultValue={given?.[c.name] ?? ""}
+                className="mx-auto w-16 text-center"
+              />
+            )),
+          };
+        })}
+      />
       <Label htmlFor={`remarks-${number}`}>Remarks (optional)</Label>
       <Textarea id={`remarks-${number}`} name="remarks" maxLength={2000} defaultValue={row.remarks ?? ""} />
     </ApiForm>

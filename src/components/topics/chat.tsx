@@ -1,19 +1,17 @@
 "use client";
 
+import { SendHorizontalIcon } from "lucide-react";
 import { jsonHeaders } from "@/lib/json-headers";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useHydrated } from "@/components/use-hydrated";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 
 type Message = { id: string; body: string; createdAt: string; name: string; mine: boolean };
 
 const call = (path: string, body: object) =>
   fetch(`/api/chat/${path}`, { method: "POST", headers: jsonHeaders(), body: JSON.stringify(body) });
-
-export type Thread = { value: string; label: string };
 
 // Addresses in a message become links; everything else stays text.
 const linked = (body: string) =>
@@ -27,41 +25,38 @@ const linked = (body: string) =>
     ),
   );
 
-export function Chat({ teamId, threads }: { teamId: string; threads: Thread[] }) {
-  const [thread, setThread] = useState(threads[0].value);
-  return (
-    <div className="flex flex-col gap-3">
-      {threads.length > 1 && (
-        <>
-          <Label htmlFor="thread">Discussion</Label>
-          <NativeSelect id="thread" value={thread} onChange={(e) => setThread(e.target.value)}>
-            {threads.map((t) => (
-              <NativeSelectOption key={t.value} value={t.value}>
-                {t.label}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </>
-      )}
-      {/* Remounted per discussion, so messages never mix. */}
-      <Messages key={thread} teamId={teamId} thread={thread} />
-    </div>
-  );
-}
+// Kept while moving between pages, so a chat opens with what it had and fetches only what is newer.
+// Logging out reloads the page, which empties it.
+const seen = new Map<string, Message[]>();
 
-function Messages({ teamId, thread }: { teamId: string; thread: string }) {
+export function Chat({ teamId }: { teamId: string }) {
   const hydrated = useHydrated();
-  const [messages, setMessages] = useState<Message[]>();
+  const [messages, setMessages] = useState(() => seen.get(teamId));
   const [failed, setFailed] = useState(false);
   const [text, setText] = useState("");
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
 
+  // Time of the newest message received; a ref, so a new one does not restart the poll.
+  const since = useRef(seen.get(teamId)?.at(-1)?.createdAt);
   const load = useCallback(async () => {
-    const response = await call("list", { teamId, thread }).catch(() => null);
-    if (response?.ok) setMessages((await response.json()).messages);
+    const response = await call("list", { teamId, since: since.current }).catch(() => null);
+    if (response?.ok) {
+      const next: Message[] = (await response.json()).messages;
+      since.current = next.at(-1)?.createdAt ?? since.current;
+      // A full page may not reach back to what is shown, so it replaces the list instead of leaving a gap.
+      setMessages((old = []) =>
+        next.length === 200
+          ? next
+          : [...new Map([...old, ...next].map((m) => [m.id, m])).values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)),
+      );
+    }
     setFailed(!response?.ok);
-  }, [teamId, thread]);
+  }, [teamId]);
+
+  useEffect(() => {
+    if (messages) seen.set(teamId, messages);
+  }, [teamId, messages]);
 
   // shortcut: polls every 4s (the PRD's fallback); move to Supabase Realtime when delay or load matters.
   useEffect(() => {
@@ -90,7 +85,7 @@ function Messages({ teamId, thread }: { teamId: string; thread: string }) {
     setSending(true);
     setError("");
     try {
-      const response = await call("send", { teamId, body: text, thread });
+      const response = await call("send", { teamId, body: text });
       if (response.ok) {
         setText("");
         await load();
@@ -103,37 +98,59 @@ function Messages({ teamId, thread }: { teamId: string; thread: string }) {
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="overflow-hidden rounded-xl border bg-white">
       {failed && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="border-b px-3 py-2 text-sm text-destructive">
           Could not load new messages. Trying again.
         </p>
       )}
-      <ul ref={list} aria-live="polite" className="flex max-h-96 min-h-24 flex-col gap-3 overflow-y-auto">
+      <ul ref={list} aria-live="polite" className="flex h-[min(26rem,55dvh)] flex-col gap-2 overflow-y-auto bg-muted/50 p-3">
         {!messages &&
           !failed &&
-          ["w-2/3", "w-1/2 self-end", "w-3/5"].map((size) => <li key={size} aria-hidden="true" className={`h-12 shrink-0 animate-pulse rounded-lg bg-muted ${size}`} />)}
+          ["w-2/3", "w-1/2 self-end", "w-3/5"].map((size) => <li key={size} aria-hidden="true" className={`h-12 shrink-0 animate-pulse rounded-2xl bg-muted ${size}`} />)}
         {messages?.length === 0 && <li className="m-auto text-center text-sm text-muted-foreground">No messages yet. Ask your first question here.</li>}
-        {messages?.map((m) => (
-          <li key={m.id} className={`max-w-[85%] rounded-lg px-3 py-2 break-words ${m.mine ? "self-end bg-[#181818] text-white" : "self-start bg-muted"}`}>
-            <span className={`block text-xs ${m.mine ? "text-white/75" : "text-muted-foreground"}`}>
-              {m.mine ? "You" : m.name}, {new Date(m.createdAt).toLocaleString("en-IN", { dateStyle: "short", timeStyle: "short" })}
-            </span>
+        {messages?.map((m, i) => (
+          // The first auto margin keeps a short chat at the bottom, next to the box you type in.
+          <li
+            key={m.id}
+            className={`max-w-[85%] shrink-0 rounded-2xl px-3 py-2 text-sm break-words ${i === 0 ? "mt-auto" : ""} ${m.mine ? "self-end rounded-br-sm bg-[#181818] text-white" : "self-start rounded-bl-sm border bg-white"}`}
+          >
+            {!m.mine && <span className="block text-xs font-medium">{m.name}</span>}
             <span className="whitespace-pre-wrap">{linked(m.body)}</span>
+            <span className={`block text-right text-[11px] ${m.mine ? "text-white/70" : "text-muted-foreground"}`}>
+              {new Date(m.createdAt).toLocaleString("en-IN", { dateStyle: "short", timeStyle: "short" })}
+            </span>
           </li>
         ))}
       </ul>
-      <form onSubmit={send} className="flex flex-col gap-2">
-        <Label htmlFor="message">Message</Label>
-        <Textarea id="message" value={text} onChange={(e) => setText(e.target.value)} required maxLength={2000} />
-        <Button type="submit" disabled={!hydrated} pending={sending} className="w-full sm:w-auto sm:self-end">
-          Send
+      {error && (
+        <p role="alert" className="border-t px-3 py-2 text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      <form onSubmit={send} className="flex items-end gap-2 border-t p-2">
+        <Label htmlFor="message" className="sr-only">
+          Message
+        </Label>
+        <Textarea
+          id="message"
+          rows={1}
+          placeholder="Type a message"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            // Enter sends, Shift+Enter starts a line. On a touch keyboard Enter stays a new line.
+            if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing || matchMedia("(pointer: coarse)").matches) return;
+            e.preventDefault();
+            if (!sending) e.currentTarget.form!.requestSubmit();
+          }}
+          required
+          maxLength={2000}
+          className="field-sizing-content max-h-32 min-h-[42px] flex-1 resize-none"
+        />
+        <Button type="submit" aria-label="Send" title="Send" className="w-[42px] shrink-0 px-0" disabled={!hydrated} pending={sending}>
+          {!sending && <SendHorizontalIcon aria-hidden="true" />}
         </Button>
-        {error && (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        )}
       </form>
     </div>
   );
