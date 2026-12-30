@@ -62,6 +62,14 @@ test("the admin imports a student, edits them, and reads the reports", async ({ 
   await fitsScreen(office);
 
   await go(office, "Marks");
+  await office.getByRole("searchbox", { name: "Find marks" }).fill(leader.name);
+  const table = office.getByRole("table");
+  await expect(table.getByRole("button", { name: leader.name })).toHaveAttribute("aria-expanded", "true");
+  await expect(table.getByRole("row", { name: leader.name })).toContainText("18");
+  await expect(table.getByRole("button", { name: member.name })).toHaveCount(0);
+  await fitsScreen(office);
+  await office.getByRole("searchbox", { name: "Find marks" }).fill(member.name);
+  await expect(table.getByRole("row", { name: member.name })).toContainText("Not marked");
   const [report] = await Promise.all([office.waitForEvent("download"), office.getByRole("link", { name: "Download marks report" }).click()]);
   expect(report.suggestedFilename()).toBe("marks-2026-27.csv");
 });
