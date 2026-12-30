@@ -102,7 +102,7 @@ export function UrgentFirst({ urgent, rest, className }: { urgent: Item[]; rest:
       {query && !first.length && !other.length && <p role="status">No team matches.</p>}
       {first.length > 0 && <h2 className="font-semibold">Needs your action ({first.length})</h2>}
       {first.length > 0 && <Matches items={urgent} className={className} />}
-      {first.length > 0 && other.length > 0 && <h2 className="pt-2 font-semibold">Other teams</h2>}
+      {other.length > 0 && <h2 className="pt-2 font-semibold">{first.length ? "Other teams" : "All teams"}</h2>}
       <Matches items={rest} className={className} />
     </>
   );

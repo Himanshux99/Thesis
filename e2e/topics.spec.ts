@@ -24,9 +24,9 @@ test("start the form, submit, ask for changes, chat, approve, upload the signed 
 
   const office = await logIn(browser, admin.email);
   await go(office, "Forms & timeline");
-  await office.getByLabel("Topic form").selectOption("yes");
+  await office.getByRole("group", { name: "Topic form" }).getByLabel("Started").check();
   await office.getByRole("button", { name: "Save topic form" }).click();
-  await expect(office.getByLabel("Topic form")).toHaveValue("yes");
+  await expect(office.getByRole("group", { name: "Topic form" }).getByLabel("Started")).toBeChecked();
   await fitsScreen(office);
 
   const lead = await logIn(browser, student.email);
@@ -145,8 +145,8 @@ test("start the form, submit, ask for changes, chat, approve, upload the signed 
   await fitsScreen(lead);
 
   await go(office, "Teams");
-  await expect(office.getByText("Topic: Chatbot")).toBeVisible();
-  await expect(office.getByRole("link", { name: "Signed form: signed.pdf" })).toBeVisible();
+  await expect(office.getByRole("definition").filter({ hasText: /^Chatbot$/ })).toBeVisible();
+  await expect(office.getByRole("link", { name: "signed.pdf" })).toBeVisible();
   await fitsScreen(office);
   storage.close();
 });

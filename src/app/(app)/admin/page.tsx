@@ -1,16 +1,20 @@
+import { FileTextIcon } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Fragment } from "react";
 import { ApiForm } from "@/components/api-form";
+import { DateTimePicker } from "@/components/date-time-picker";
 import { Empty, Initials, LINK, Panel, Stat, Status, SURFACE, type Tone } from "@/components/blocks";
 import { Folder, Gauge } from "@/components/dashboard";
 import { ClipboardCheckIcon } from "@/components/icons/clipboard-check";
 import { GraduationCapIcon } from "@/components/icons/graduation-cap";
 import { UserPlusIcon } from "@/components/icons/user-plus";
 import { LinkPending } from "@/components/link-pending";
+import { BLUE_LINK, ExternalLink } from "@/components/markdown";
 import { Shell } from "@/components/shell";
 import { UsersRoundIcon } from "@/components/icons/users-round";
 import { SearchInput, SearchProvider, UrgentFirst } from "@/components/live-search";
-import { Input } from "@/components/ui/input";
+import { buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { advanceExpired, getCycle } from "@/modules/allocation";
@@ -23,7 +27,6 @@ import { listUnteamed } from "@/modules/teams/admin";
 import { approvalStatus } from "@/modules/topics";
 import { listExtensions } from "@/modules/workflow";
 import { FORM_LABELS, type Form } from "@/modules/workflow/forms";
-import { RowActions } from "./row-actions";
 
 export default async function AdminPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const viewer = await pageViewer("super_admin");
@@ -94,49 +97,53 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
     const info = approval.get(team.id);
     const names = team.members.map((m) => m.user.name);
     return (
-      <div key={team.id} data-testid={`team-${team.code}`} className="grid gap-x-3 gap-y-2 px-3 py-3 text-[14.5px] md:grid-cols-[48px_80px_minmax(0,1.2fr)_minmax(0,1fr)_92px] md:items-center">
-        <Cell label="Group">{team.groupId ?? "-"}</Cell>
-        <Cell label="Team code">
-          <span className="font-semibold tracking-wide">{team.code}</span>
-        </Cell>
-        <Cell label="Members">
-          <span className="flex min-w-0 items-center gap-2.5">
-            <span className="flex shrink-0 -space-x-2 max-lg:hidden">
-              {names.map((name) => (
-                <Initials key={name} name={name} className="size-7 border-2 border-card text-[11px]" />
-              ))}
-            </span>
-            <span className="min-w-0 text-[13.5px] break-words text-muted-foreground">{names.join(", ")}</span>
-          </span>
-        </Cell>
-        <Cell label="Status">
+      <div key={team.id} data-testid={`team-${team.code}`} className={cn(SURFACE, "flex flex-col gap-3 p-4 text-sm sm:p-5")}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-base font-semibold tracking-wide">
+            {team.code}
+            {team.groupId && <span className="ml-2 text-sm font-normal tracking-normal text-muted-foreground">Group {team.groupId}</span>}
+          </h3>
           <Status tone={tone}>{status}</Status>
-        </Cell>
-        {actions ? (
-          <RowActions label={canMatch ? "Match" : "Approve"} open={urgent}>
-            {actions}
-          </RowActions>
-        ) : (
-          <span className="max-md:hidden" />
-        )}
-        <div className="flex min-w-0 flex-col items-start gap-2 text-sm empty:hidden md:col-span-full">
-        {info?.topics.map((topic) => (
-          <p key={topic.title} className="break-words">
-            Topic: {topic.title}
-          </p>
-        ))}
-        {info?.uploads.map((file) => (
-          <a key={file.id} href={`/api/files/${file.id}`} className={cn(LINK, "break-all")}>
-            Signed form: {file.name}
-          </a>
-        ))}
-        {info?.githubUrl && (
-          <a href={info.githubUrl} target="_blank" rel="noopener noreferrer" className={cn(LINK, "break-all")}>
-            {info.githubUrl}
-          </a>
+        </div>
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="flex shrink-0 -space-x-2">
+            {names.map((name) => (
+              <Initials key={name} name={name} className="size-7 border-2 border-card text-[11px]" />
+            ))}
+          </span>
+          <span className="min-w-0 break-words text-muted-foreground">{names.join(", ")}</span>
+        </div>
+        {!!(info?.topics.length || info?.uploads.length || info?.githubUrl) && (
+          <dl className="grid grid-cols-[88px_minmax(0,1fr)] gap-x-3 gap-y-2 border-t pt-3 break-words [&_dt]:text-muted-foreground">
+            {info.topics.map((topic) => (
+              <Fragment key={topic.title}>
+                <dt>Topic</dt>
+                <dd className="font-medium">{topic.title}</dd>
+              </Fragment>
+            ))}
+            {info.uploads.map((file) => (
+              <Fragment key={file.id}>
+                <dt>Signed form</dt>
+                <dd>
+                  <a href={`/api/files/${file.id}`} className={cn(BLUE_LINK, "break-all")}>
+                    <FileTextIcon aria-hidden="true" className="mr-1 inline size-3.5 align-[-2px]" />
+                    {file.name}
+                  </a>
+                </dd>
+              </Fragment>
+            ))}
+            {info.githubUrl && (
+              <>
+                <dt>GitHub</dt>
+                <dd>
+                  <ExternalLink href={info.githubUrl}>{info.githubUrl.replace("https://github.com/", "")}</ExternalLink>
+                </dd>
+              </>
+            )}
+          </dl>
         )}
         {accepted && (
-          <Link href={`/admin/teams/${team.id}`} className={cn(LINK, "flex w-fit items-center gap-2")}>
+          <Link href={`/admin/teams/${team.id}`} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "w-fit")}>
             Open team: topics, chat and reviews
             <LinkPending />
           </Link>
@@ -161,7 +168,15 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
             />
           </div>
         )}
-        </div>
+        {actions &&
+          (urgent ? (
+            <div className="border-t pt-3">{actions}</div>
+          ) : (
+            <details className="border-t pt-3">
+              <summary className="cursor-pointer font-medium">{canMatch ? "Match manually" : "Approve this team"}</summary>
+              <div className="pt-3">{actions}</div>
+            </details>
+          ))}
       </div>
     );
   };
@@ -227,8 +242,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           <p className="break-words">{extension.reason}</p>
           <ApiForm url={`/api/admin/extensions/${extension.id}`} label="Approve extension" done="Extension approved">
             <input type="hidden" name="decision" value="approve" />
-            <Label htmlFor={`extend-${extension.id}`}>New deadline in IST</Label>
-            <Input id={`extend-${extension.id}`} name="deadline" type="datetime-local" required />
+            <DateTimePicker id={`extend-${extension.id}`} name="deadline" label="New deadline in IST" />
           </ApiForm>
           <ApiForm
             url={`/api/admin/extensions/${extension.id}`}
@@ -247,19 +261,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                 Teams appear here as students create them. Set the formation deadline under Forms & timeline.
               </Empty>
             )}
-            {total > 0 && (
-              <div className={cn(SURFACE, "flex flex-col gap-3 p-4 sm:p-5")}>
-                <h2 className="text-[17px] font-medium tracking-tight">Teams overview</h2>
-                <div aria-hidden="true" className="grid grid-cols-[56px_80px_minmax(0,1.2fr)_minmax(0,1fr)] gap-x-3 rounded-lg border bg-[#f1f1f1] px-3 py-2.5 text-[13.5px] font-medium max-md:hidden">
-                  <span>Group</span>
-                  <span>Team code</span>
-                  <span>Members</span>
-                  <span>Status</span>
-                  <span>Actions</span>
-                </div>
-                <UrgentFirst urgent={items.filter((i) => i.urgent)} rest={items.filter((i) => !i.urgent)} className="flex flex-col divide-y" />
-              </div>
-            )}
+            {total > 0 && <UrgentFirst urgent={items.filter((i) => i.urgent)} rest={items.filter((i) => !i.urgent)} className="flex flex-col gap-3" />}
           </div>
           <aside className="max-xl:order-first">
             <Gauge
@@ -274,15 +276,5 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         </div>
       </Shell>
     </SearchProvider>
-  );
-}
-
-// One column of a team's row; on a phone it carries its own heading.
-function Cell({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex min-w-0 items-center gap-2.5">
-      <span className="w-[84px] shrink-0 text-[13.5px] text-muted-foreground md:sr-only">{label}</span>
-      {children}
-    </div>
   );
 }
