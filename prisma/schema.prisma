@@ -124,6 +124,7 @@ model User {
   cycle         Cycle?     @relation(fields: [cycleId], references: [id])
   isMentor      Boolean    @default(false) // a super admin who also mentors
   disabledAt    DateTime?
+  mustChangePassword Boolean @default(false) // set by an import: its passwords can be guessed
 
   sessions    Session[]
   expertise   Domain[]      @relation("expertise")

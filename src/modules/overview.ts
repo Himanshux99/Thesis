@@ -1,3 +1,4 @@
+import { toCsv } from "@/lib/csv";
 import { db } from "@/lib/db";
 import type { Viewer } from "@/modules/auth/guard";
 import { adminOverview } from "@/modules/allocation/admin";
@@ -66,9 +67,6 @@ export async function mentorOverview(viewer: Viewer) {
 
 export type Overview = Awaited<ReturnType<typeof mentorOverview>>;
 
-// Students type the names and titles, so a cell must not start a spreadsheet formula.
-const cell = (value: string) => `"${(/^[=+\-@\t\r]/.test(value) ? `'${value}` : value).replaceAll('"', '""')}"`;
-
 export function overviewCsv({ mentors, unmatched }: Overview) {
   const header = ["Mentor", "Mentor email", "Domains", "Group ID", "Team code", "Leader", "Members", "Member count", "Topic status", "Topic title", ...REVIEWS.map(reviewName)];
   const row = (mentor: string[], team?: Overview["unmatched"][number]) =>
@@ -93,6 +91,5 @@ export function overviewCsv({ mentors, unmatched }: Overview) {
     }),
     ...unmatched.map((t) => row(["No mentor", "", ""], t)),
   ];
-  // The mark at the start makes Excel read it as UTF-8.
-  return "\ufeff" + rows.map((r) => r.map(cell).join(",")).join("\r\n");
+  return toCsv(rows);
 }
