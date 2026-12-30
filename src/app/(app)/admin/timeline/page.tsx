@@ -3,6 +3,7 @@ import { UsersRoundIcon } from "@/components/icons/users-round";
 import { CalendarDaysIcon } from "@/components/icons/calendar-days";
 import { redirect } from "next/navigation";
 import { ApiForm } from "@/components/api-form";
+import { DateTimePicker } from "@/components/date-time-picker";
 import { CHECK_ROW, Panel, Status, type Tone } from "@/components/blocks";
 import { Shell } from "@/components/shell";
 import { Input } from "@/components/ui/input";
@@ -19,6 +20,19 @@ import { PublishedMentors } from "./published-mentors";
 
 const FIELD = "flex min-w-0 flex-col gap-2";
 
+// One part of a long settings panel: a heading, then its controls.
+function Section({ title, help, children }: { title: string; help: string; children: React.ReactNode }) {
+  return (
+    <section className="flex min-w-0 flex-col gap-3 border-t py-4">
+      <div>
+        <h3 className="font-medium">{title}</h3>
+        <p className="mt-0.5 text-sm text-muted-foreground">{help}</p>
+      </div>
+      {children}
+    </section>
+  );
+}
+
 type Step = { name: string; date: Date | null; status?: [string, Tone] };
 
 export default async function TimelinePage() {
@@ -30,6 +44,8 @@ export default async function TimelinePage() {
   const started = cycle.allocationStartedAt;
   const now = new Date();
   const passed = (date: Date | null) => !!date && date <= now;
+  // The start time of a form still waiting to open.
+  const waiting = (window?: (typeof saved)[number]) => (window?.open && window.startsAt && window.startsAt > now ? window.startsAt : null);
 
   const steps: Step[] = [
     { name: "Team formation", date: cycle.formationDeadline },
@@ -37,10 +53,11 @@ export default async function TimelinePage() {
     ...cycle.rounds.map((r, i) => ({ name: `Allocation round ${i + 1}`, date: r.deadline })),
     ...windows.map(({ form, window }): Step => {
       const date = window?.deadline ?? null;
+      const opens = waiting(window);
       return {
         name: FORM_LABELS[form],
         date,
-        status: !window?.open ? ["Closed to students", "neutral"] : passed(date) ? ["Past deadline", "wait"] : ["Open", "done"],
+        status: opens ? [`Opens ${showTime(opens)}`, "accent"] : !window?.open ? ["Closed to students", "neutral"] : passed(date) ? ["Past deadline", "wait"] : ["Open", "done"],
       };
     }),
   ];
@@ -82,15 +99,7 @@ export default async function TimelinePage() {
           done="Cycle settings saved"
         >
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className={FIELD}>
-              <Label htmlFor="formationDeadline">Team formation deadline in IST</Label>
-              <Input
-                id="formationDeadline"
-                name="formationDeadline"
-                type="datetime-local"
-                defaultValue={cycle.formationDeadline ? toInput(cycle.formationDeadline) : ""}
-              />
-            </div>
+            <DateTimePicker id="formationDeadline" name="formationDeadline" label="Team formation deadline in IST" defaultValue={cycle.formationDeadline ? toInput(cycle.formationDeadline) : ""} />
             <div className={FIELD}>
               <Label htmlFor="minDomains">Domains a team must choose</Label>
               <Input id="minDomains" name="minDomains" type="number" min={0} max={10} required defaultValue={cycle.minDomains} />
@@ -107,59 +116,52 @@ export default async function TimelinePage() {
           label="Save settings"
           done="Settings saved"
         >
-          <div className="flex min-w-0 flex-col gap-5">
-            <div className="grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <div className={FIELD}>
-                <Label htmlFor="capacity">Teams per mentor</Label>
-                <NativeSelect id="capacity" name="capacity" defaultValue={String(cycle.mentorCapacity)}>
-                  <NativeSelectOption value="3">3</NativeSelectOption>
-                  <NativeSelectOption value="4">4</NativeSelectOption>
-                </NativeSelect>
+          <div className="flex min-w-0 flex-col border-b">
+            <Section title="Matching rules" help={started ? "Allocation has started, so only the limit can change." : "How many teams a mentor takes, and how teams rank mentors."}>
+              <div className="flex flex-wrap items-start gap-x-8 gap-y-4">
+                <div className={cn(FIELD, "w-full sm:w-64")}>
+                  <Label htmlFor="capacity">Teams per mentor</Label>
+                  <NativeSelect id="capacity" name="capacity" defaultValue={String(cycle.mentorCapacity)}>
+                    <NativeSelectOption value="3">3</NativeSelectOption>
+                    <NativeSelectOption value="4">4</NativeSelectOption>
+                  </NativeSelect>
+                </div>
+                {!started && (
+                  <>
+                    <div className={cn(FIELD, "w-full sm:w-64")}>
+                      <Label htmlFor="mentorsToRank">Mentors each team ranks</Label>
+                      <Input id="mentorsToRank" name="mentorsToRank" type="number" min={1} max={20} required defaultValue={cycle.mentorsToRank} />
+                    </div>
+                    <DateTimePicker id="rankingDeadline" name="rankingDeadline" label="Mentor ranking deadline in IST (optional)" defaultValue={cycle.rankingDeadline ? toInput(cycle.rankingDeadline) : ""} />
+                  </>
+                )}
               </div>
-              {!started && (
-                <>
-                  <div className={FIELD}>
-                    <Label htmlFor="mentorsToRank">Mentors each team ranks</Label>
-                    <Input id="mentorsToRank" name="mentorsToRank" type="number" min={1} max={20} required defaultValue={cycle.mentorsToRank} />
-                  </div>
-                  <div className={FIELD}>
-                    <Label htmlFor="rankingDeadline">Mentor ranking deadline in IST (optional)</Label>
-                    <Input
-                      id="rankingDeadline"
-                      name="rankingDeadline"
-                      type="datetime-local"
-                      defaultValue={cycle.rankingDeadline ? toInput(cycle.rankingDeadline) : ""}
-                    />
-                  </div>
-                </>
-              )}
-            </div>
-            <fieldset className="min-w-0">
-              <legend className="mb-2 text-sm font-medium">Round deadlines in IST (leave extra rows blank)</legend>
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            </Section>
+            <Section title="Round deadlines" help="Each round ends at its deadline, in IST. Leave extra rounds blank.">
+              <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {Array.from({ length: Math.min(12, Math.max(3, cycle.rounds.length + 1)) }, (_, i) => (
-                  <div key={i} className={FIELD}>
-                    <Label htmlFor={`round${i}`}>Round {i + 1} ends</Label>
-                    <Input
-                      id={`round${i}`}
-                      name="deadlines[]"
-                      type="datetime-local"
-                      defaultValue={cycle.rounds[i] ? toInput(cycle.rounds[i].deadline) : ""}
-                    />
-                  </div>
+                  <li key={i} className="rounded-lg border bg-white px-4 py-3">
+                    <DateTimePicker id={`round${i}`} name="deadlines[]" label={`Round ${i + 1} ends`} defaultValue={cycle.rounds[i] ? toInput(cycle.rounds[i].deadline) : ""} />
+                  </li>
                 ))}
-              </div>
-            </fieldset>
-            {!started && <PublishedMentors mentors={mentors} />}
+              </ol>
+            </Section>
+            {!started && (
+              <Section title="Published mentors" help="Teams can rank only the mentors ticked here.">
+                <PublishedMentors mentors={mentors} />
+              </Section>
+            )}
           </div>
         </ApiForm>
         {started && cycle.rounds.some((r) => !passed(r.deadline)) && (
-          <div className="flex flex-col gap-2 border-t pt-3">
-            <p className="text-muted-foreground">Students see their mentors when the last round ends. Ending now cancels the requests still waiting and shows them straight away.</p>
-            <ApiForm url="/api/admin/reset" label="End allocation" done="Allocation ended" confirm="End allocation now? Waiting requests are cancelled and students see their mentors.">
-              <input type="hidden" name="mode" value="end" />
-            </ApiForm>
-          </div>
+          <Section title="End allocation" help="Students see their mentors when the last round ends.">
+            <div className="flex flex-col items-start gap-3">
+              <p className="max-w-prose text-muted-foreground">Ending now cancels the requests still waiting and shows students their mentors straight away.</p>
+              <ApiForm url="/api/admin/reset" label="End allocation" done="Allocation ended" confirm="End allocation now? Waiting requests are cancelled and students see their mentors.">
+                <input type="hidden" name="mode" value="end" />
+              </ApiForm>
+            </div>
+          </Section>
         )}
         <details className="border-t pt-3">
           <summary className="cursor-pointer py-1 font-medium">Withdraw or delete the mentor form</summary>
@@ -193,10 +195,12 @@ export default async function TimelinePage() {
           </div>
         </details>
         {!started && (
-          <div className="flex flex-col gap-2 border-t pt-3">
-            <p className="text-muted-foreground">Save the settings first. Starting closes team rankings and cannot be undone.</p>
-            <ApiForm url="/api/admin/start" label="Start allocation" done="Requests sent to mentors" confirm="Start allocation? Team rankings close." />
-          </div>
+          <Section title="Start allocation" help="Save the settings first.">
+            <div className="flex flex-col items-start gap-3">
+              <p className="max-w-prose text-muted-foreground">Starting sends the first requests, closes team rankings and cannot be undone.</p>
+              <ApiForm url="/api/admin/start" label="Start allocation" done="Requests sent to mentors" confirm="Start allocation? Team rankings close." />
+            </div>
+          </Section>
         )}
       </Panel>
 
@@ -207,17 +211,33 @@ export default async function TimelinePage() {
             key={form}
             data-testid={`form-${form}`}
             title={form === "topic" ? "Topic submission" : FORM_LABELS[form]}
-            aside={window?.open ? <Status tone="done">Open</Status> : <Status>Closed to students</Status>}
+            aside={waiting(window) ? <Status tone="accent">Opens {showTime(waiting(window)!)}</Status> : window?.open ? <Status tone="done">Open</Status> : <Status>Closed to students</Status>}
           >
-            <ApiForm key={`${window?.open}${window?.deadline?.getTime()}`} url="/api/admin/topic-form" label={`Save ${FORM_LABELS[form].toLowerCase()}`}>
+            <ApiForm key={`${window?.open}${window?.startsAt?.getTime()}${window?.deadline?.getTime()}`} url="/api/admin/topic-form" label={`Save ${FORM_LABELS[form].toLowerCase()}`}>
               <input type="hidden" name="form" value={form} />
-              <Label htmlFor={`${form}-open`}>{FORM_LABELS[form]}</Label>
-              <NativeSelect id={`${form}-open`} name="open" defaultValue={window?.open ? "yes" : "no"}>
-                <NativeSelectOption value="no">Stopped</NativeSelectOption>
-                <NativeSelectOption value="yes">Started</NativeSelectOption>
-              </NativeSelect>
-              <Label htmlFor={`${form}-deadline`}>Deadline in IST (optional)</Label>
-              <Input id={`${form}-deadline`} name="deadline" type="datetime-local" defaultValue={window?.deadline ? toInput(window.deadline) : ""} />
+              <div className="group flex flex-col gap-3">
+                <fieldset className="min-w-0">
+                  <legend className="mb-2 text-sm font-medium">{FORM_LABELS[form]}</legend>
+                  <div className="flex flex-wrap gap-2">
+                    {(
+                      [
+                        ["yes", "Started", "has-checked:border-success has-checked:bg-[#e0f3e9] has-checked:text-success [&_input]:accent-success"],
+                        ["later", "Scheduled", "has-checked:bg-brand-soft has-checked:text-brand-ink"],
+                        ["no", "Stopped", "has-checked:border-destructive has-checked:bg-[#fde8e8] has-checked:text-destructive [&_input]:accent-destructive"],
+                      ] as const
+                    ).map(([value, label, tone]) => (
+                      <label key={value} className={cn(CHECK_ROW, "flex-1 has-checked:font-medium", tone)}>
+                        <input type="radio" name="open" value={value} defaultChecked={value === (waiting(window) ? "later" : window?.open ? "yes" : "no")} className="size-4" />
+                        {label}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+                <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
+                  <DateTimePicker id={`${form}-start`} name="startsAt" label="Start in IST" defaultTime="09:00" className="hidden group-has-[input[value=later]:checked]:flex" defaultValue={waiting(window) ? toInput(waiting(window)!) : ""} />
+                  <DateTimePicker id={`${form}-deadline`} name="deadline" label="Deadline in IST (optional)" defaultValue={window?.deadline ? toInput(window.deadline) : ""} />
+                </div>
+              </div>
             </ApiForm>
           </Panel>
         ))}

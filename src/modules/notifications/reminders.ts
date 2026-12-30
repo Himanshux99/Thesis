@@ -27,7 +27,16 @@ export async function sendReminders(cycleId: string, now = new Date()) {
   // A reminder would give away a match that is still hidden.
   const since = hiddenSince(cycle);
   const matched = { status: "accepted" as const, ...(since && { decidedAt: { lt: since } }) };
-  for (const window of cycle.forms.filter((f) => f.open && soon(f.deadline))) {
+  const live = cycle.forms.filter((f) => f.open && !(f.startsAt && f.startsAt > now));
+  // A scheduled form opens with nobody pressing a button, so it is announced here.
+  for (const window of live.filter((f) => f.startsAt && (!f.deadline || f.deadline > now))) {
+    const teams = await db.team.findMany({ where: { cycleId, requests: { some: matched } } });
+    const label = window.form === "topic" ? "topic" : reviewName(Number(window.form.slice(-1)));
+    const link = window.form === "topic" ? "/student/topics" : "/student/reviews";
+    const text = `The ${label} form is open${window.deadline ? ` until ${showTime(window.deadline)}` : ""}`;
+    await notifyAll(teams.map((team) => ({ teamId: team.id, text, link, push: true, key: `${window.form}Open:${cycleId}:${window.startsAt!.getTime()}` })));
+  }
+  for (const window of live.filter((f) => soon(f.deadline))) {
     const done =
       window.form === "topic"
         ? { topics: { some: { status: "approved" as const } } }

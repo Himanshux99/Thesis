@@ -376,6 +376,8 @@ model FormWindow {
   cycle    Cycle     @relation(fields: [cycleId], references: [id], onDelete: Cascade)
   form     String
   open     Boolean   @default(false)
+  // Set for a scheduled start: an open form stays closed until then.
+  startsAt DateTime?
   deadline DateTime?
 
   @@id([cycleId, form])

@@ -19,7 +19,7 @@ export function PublishedMentors({ mentors }: { mentors: { id: string; name: str
 
   return (
     <fieldset className="flex min-w-0 flex-col gap-2">
-      <legend className="mb-2 text-sm font-medium">Published mentors</legend>
+      <legend className="sr-only">Published mentors</legend>
       {!mentors.length ? (
         <p className="text-muted-foreground">No mentors yet. Add them under Users.</p>
       ) : (

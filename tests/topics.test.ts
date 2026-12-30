@@ -55,6 +55,18 @@ const get = async (who: User, id: string) => {
 };
 
 describe("topics", () => {
+  it("keeps a scheduled form closed until its start time", async () => {
+    const t = await setup();
+    const later = (startsAt: string, deadline = "") => call(topicForm, t.admin, { open: "later", startsAt, deadline });
+    expect((await later("")).status).toBe(400);
+    expect((await later(inDays(-1))).status).toBe(400);
+    expect((await later(inDays(2), inDays(1))).status).toBe(400);
+    expect((await later(inDays(1))).status).toBe(200);
+    expect((await add(t.leader, t.teamId, "Early")).status).toBe(409);
+    await db.formWindow.updateMany({ where: { cycleId: t.cycle.id }, data: { startsAt: new Date(Date.now() - 1000) } });
+    expect((await add(t.leader, t.teamId, "On time")).status).toBe(201);
+  });
+
   it("needs a started form and a mentor; edits are logged; the mentor approves exactly one", async () => {
     const t = await setup();
     expect((await add(t.leader, t.teamId, "Early")).status).toBe(409); // not started

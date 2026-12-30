@@ -76,9 +76,9 @@ test("set up a cycle, add a mentor, join by link, make teams, then two reviews w
   await go(office, "Forms & timeline");
   for (const review of [1, 2]) {
     const card = office.getByTestId(`form-review${review}`);
-    await card.getByLabel(`Review ${review}`, { exact: true }).selectOption("yes");
+    await card.getByRole("group", { name: `Review ${review}`, exact: true }).getByLabel("Started").check();
     await card.getByRole("button", { name: `Save review ${review}` }).click();
-    await expect(card.getByLabel(`Review ${review}`, { exact: true })).toHaveValue("yes");
+    await expect(card.getByRole("group", { name: `Review ${review}`, exact: true }).getByLabel("Started")).toBeChecked();
   }
 
   const guide = await logIn(browser, mentor.email);

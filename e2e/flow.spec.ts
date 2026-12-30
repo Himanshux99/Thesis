@@ -1,7 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { toInput } from "../src/lib/time";
 import { createWorld, PASSWORD } from "../tests/world";
-import { fitsScreen, go, logIn, yes } from "./helpers";
+import { fitsScreen, go, logIn, pickDate, yes } from "./helpers";
 
 test("invite before sign-up, rank, start, reject, accept, and a manual match", async ({ browser }) => {
   const w = await createWorld({ students: 3, mentors: 3 });
@@ -36,6 +35,8 @@ test("invite before sign-up, rank, start, reject, accept, and a manual match", a
   await newcomer.getByLabel("Division").selectOption("A");
   await newcomer.getByLabel("Roll number").fill("N1");
   await fitsScreen(newcomer);
+  // Signing up signs in, which the limit on sign-ins refuses this soon after others (see `logIn`).
+  await newcomer.waitForTimeout(10_000);
   await newcomer.getByRole("button", { name: "Create account" }).click();
   await newcomer.getByRole("button", { name: "Accept invite" }).click();
   await expect(newcomer.getByTestId("team-code")).toHaveText(code);
@@ -44,7 +45,7 @@ test("invite before sign-up, rank, start, reject, accept, and a manual match", a
   await go(office, "Forms & timeline");
   await office.getByLabel("Mentors each team ranks").fill("2");
   for (const [i, days] of [1, 2].entries()) {
-    await office.getByLabel(`Round ${i + 1} ends`).fill(toInput(new Date(Date.now() + days * 86_400_000)));
+    await pickDate(office, `Round ${i + 1} ends`, new Date(Date.now() + days * 86_400_000));
   }
   // A search never drops a tick, and select all covers only what it shows.
   const all = office.getByLabel(/^Select all/);
@@ -57,7 +58,7 @@ test("invite before sign-up, rank, start, reject, accept, and a manual match", a
   await office.getByLabel("Search mentors").fill("");
   await expect(office.getByText("3 of 3 selected")).toBeVisible();
   await office.getByRole("button", { name: "Save settings" }).click();
-  await expect(office.getByLabel("Round 1 ends")).not.toHaveValue("");
+  await expect(office.getByLabel("Round 1 ends", { exact: true })).not.toContainText("Pick a date");
 
   await leader.reload();
   await leader.getByRole("button", { name: "Lock team" }).click();
