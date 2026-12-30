@@ -30,7 +30,7 @@ export async function Domains({ viewer }: { viewer: Viewer }) {
           <input type="hidden" name="list" value="domain" />
           <input type="hidden" name="action" value="add" />
           <Label htmlFor="new-domain">New domains (separate several with commas)</Label>
-          <Input id="new-domain" name="value" required maxLength={1000} />
+          <Input id="new-domain" name="value" required placeholder="For example: Web, Machine learning, IoT" maxLength={1000} />
         </ApiForm>
       </Panel>
   );
@@ -50,7 +50,7 @@ function Manage({ id, name, active }: { id: string; name: string; active: boolea
       <div className="flex flex-col gap-2">
         <ApiForm key={name} url="/api/admin/lists" label="Rename" variant="outline" compact done="Renamed">
           {hidden("rename")}
-          <Input name="name" aria-label={`New name for ${name}`} defaultValue={name} required maxLength={100} />
+          <Input name="name" placeholder="Domain name" aria-label={`New name for ${name}`} defaultValue={name} required maxLength={100} />
         </ApiForm>
         <ApiForm key={String(active)} url="/api/admin/lists" label={active ? "Deactivate" : "Activate"} variant="outline" compact done="Saved">
           {hidden(active ? "deactivate" : "activate")}

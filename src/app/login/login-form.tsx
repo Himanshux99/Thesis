@@ -34,7 +34,7 @@ export function LoginForm({ next }: { next: string }) {
         You can leave out @vit.edu.in.
       </p>
       <Label htmlFor="password">Password</Label>
-      <Input id="password" name="password" type="password" autoComplete="current-password" required />
+      <Input id="password" name="password" type="password" placeholder="Your password" autoComplete="current-password" required />
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}

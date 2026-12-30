@@ -30,11 +30,11 @@ export function PasswordForm() {
   return (
     <form method="post" onSubmit={submit} className="flex flex-col gap-2">
       <Label htmlFor="current">Current password</Label>
-      <Input id="current" name="current" type="password" autoComplete="current-password" required />
+      <Input id="current" name="current" type="password" placeholder="Your password now" autoComplete="current-password" required />
       <Label htmlFor="next">New password</Label>
-      <Input id="next" name="next" type="password" autoComplete="new-password" required minLength={8} maxLength={128} />
+      <Input id="next" name="next" type="password" placeholder="At least 8 characters" autoComplete="new-password" required minLength={8} maxLength={128} />
       <Label htmlFor="again">Confirm new password</Label>
-      <Input id="again" name="again" type="password" autoComplete="new-password" required minLength={8} maxLength={128} />
+      <Input id="again" name="again" type="password" placeholder="Type the new password again" autoComplete="new-password" required minLength={8} maxLength={128} />
       <Button type="submit" disabled={!hydrated} pending={sending} className="mt-1 w-full sm:w-auto sm:self-start">
         Change password
       </Button>

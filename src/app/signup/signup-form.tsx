@@ -48,11 +48,11 @@ export function SignupForm({ departments, next, preset }: { departments: Departm
   return (
     <form method="post" onSubmit={submit} className="flex flex-col gap-3">
       <Label htmlFor="name">Full name</Label>
-      <Input id="name" name="name" autoComplete="name" required maxLength={100} />
+      <Input id="name" name="name" placeholder="First name and surname" autoComplete="name" required maxLength={100} />
       <Label htmlFor="email">College email</Label>
-      <Input id="email" name="email" type="email" autoComplete="username" required pattern=".+@vit\.edu\.in" title="Use your @vit.edu.in address" />
+      <Input id="email" name="email" type="email" placeholder="yourname@vit.edu.in" autoComplete="username" required pattern=".+@vit\.edu\.in" title="Use your @vit.edu.in address" />
       <Label htmlFor="password">Password</Label>
-      <Input id="password" name="password" type="password" autoComplete="new-password" required minLength={8} maxLength={128} />
+      <Input id="password" name="password" type="password" placeholder="At least 8 characters" autoComplete="new-password" required minLength={8} maxLength={128} />
       <Label htmlFor="departmentId">Department</Label>
       <NativeSelect id="departmentId" name="departmentId" required value={departmentId} onChange={(e) => setDepartmentId(e.target.value)}>
         {departments.map((d) => (
@@ -80,7 +80,7 @@ export function SignupForm({ departments, next, preset }: { departments: Departm
       </NativeSelect>
       <ClassFields key={batch?.id} id="signup" table={batch?.divisions ?? {}} />
       <Label htmlFor="rollNumber">Roll number</Label>
-      <Input id="rollNumber" name="rollNumber" required maxLength={20} />
+      <Input id="rollNumber" name="rollNumber" placeholder="Your roll number" required maxLength={20} />
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}

@@ -117,3 +117,58 @@
     @apply font-sans;
   }
 }
+
+/* Our own dropdown list on the native select, so forms and keyboards work as before.
+   Unlayered to beat the select's utility classes. Browsers without support keep their default list. */
+@supports (appearance: base-select) {
+  [data-slot="native-select"],
+  [data-slot="native-select"]::picker(select) {
+    appearance: base-select;
+  }
+  [data-slot="native-select"] {
+    align-items: center;
+  }
+  [data-slot="native-select"]::picker-icon {
+    display: none;
+  }
+  [data-slot="native-select"]::picker(select) {
+    min-width: anchor-size(width);
+    max-height: min(320px, 50vh);
+    margin-block: 4px;
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: #fff;
+    box-shadow: 0 8px 24px -8px #0003;
+  }
+  [data-slot="native-select"] option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 36px;
+    padding: 6px 10px;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--foreground);
+    cursor: pointer;
+  }
+  [data-slot="native-select"] option:hover,
+  [data-slot="native-select"] option:focus-visible {
+    background: var(--muted);
+    outline: none;
+  }
+  [data-slot="native-select"] option:checked {
+    background: var(--brand-soft);
+    color: var(--brand-ink);
+    font-weight: 500;
+  }
+  [data-slot="native-select"] option:disabled {
+    color: var(--muted-foreground);
+    cursor: default;
+  }
+  [data-slot="native-select"] option::checkmark {
+    order: 1;
+    margin-left: auto;
+  }
+}

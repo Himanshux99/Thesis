@@ -19,8 +19,8 @@ export function MarkingFields({ initial }: { initial: { name: string; max: numbe
       </div>
       {rows.map((row, i) => (
         <div key={row.id} className="flex gap-2">
-          <Input className="min-w-0 flex-1" aria-label={`Title ${i + 1}`} value={row.name} onChange={(e) => edit(row.id, { name: e.target.value })} required maxLength={60} />
-          <Input className="w-20" aria-label={`Max marks ${i + 1}`} type="number" min={1} max={100} value={row.max} onChange={(e) => edit(row.id, { max: e.target.value })} required />
+          <Input className="min-w-0 flex-1" aria-label={`Title ${i + 1}`} placeholder="What is marked" value={row.name} onChange={(e) => edit(row.id, { name: e.target.value })} required maxLength={60} />
+          <Input className="w-20" aria-label={`Max marks ${i + 1}`} placeholder="Marks" type="number" min={1} max={100} value={row.max} onChange={(e) => edit(row.id, { max: e.target.value })} required />
           <Button type="button" variant="danger" className="w-20" aria-label={`Remove row ${i + 1}`} disabled={rows.length === 1} onClick={() => setRows(rows.filter((r) => r.id !== row.id))}>
             <Trash2Icon aria-hidden="true" />
           </Button>

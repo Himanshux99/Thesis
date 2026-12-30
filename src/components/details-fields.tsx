@@ -56,7 +56,7 @@ export function DetailsFields({
     <>
       <ClassFields id={id} table={table} branch={branch} division={division} />
       <Label htmlFor={`roll-${id}`}>Roll number</Label>
-      <Input id={`roll-${id}`} name="rollNumber" required maxLength={20} defaultValue={rollNumber ?? ""} />
+      <Input id={`roll-${id}`} name="rollNumber" placeholder="Your roll number" required maxLength={20} defaultValue={rollNumber ?? ""} />
     </>
   );
 }
