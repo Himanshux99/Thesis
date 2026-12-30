@@ -1,8 +1,9 @@
 import { db } from "@/lib/db";
 import { auth } from "@/lib/auth";
 
-// Dev only: lists accounts and signs in as one with the seed password. 404 everywhere else.
-const off = () => process.env.NODE_ENV !== "development";
+// Lists accounts and signs in as one with a shared password. 404 outside `next dev` unless ACCOUNT_SWITCHER is "on".
+// shortcut: no login check, anyone with the URL can use it while on; turn it off before real students use the site.
+const off = () => process.env.NODE_ENV !== "development" && process.env.ACCOUNT_SWITCHER !== "on";
 const notFound = () => new Response(null, { status: 404 });
 
 export async function GET() {

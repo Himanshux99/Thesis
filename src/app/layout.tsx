@@ -3,6 +3,7 @@ import { Instrument_Serif, Inter_Tight } from "next/font/google";
 import { MotionConfig } from "@/components/motion";
 import { DevSwitcher } from "@/components/dev-switcher";
 import { Toaster } from "@/components/toaster";
+import { VercelInsights } from "@/components/vercel-insights";
 import "./globals.css";
 
 const sans = Inter_Tight({ subsets: ["latin"], variable: "--font-inter-tight" });
@@ -21,7 +22,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           {children}
           <Toaster />
         </MotionConfig>
-        {process.env.NODE_ENV === "development" && <DevSwitcher />}
+        <VercelInsights />
+        {(process.env.NODE_ENV === "development" || process.env.ACCOUNT_SWITCHER === "on") && <DevSwitcher />}
       </body>
     </html>
   );
