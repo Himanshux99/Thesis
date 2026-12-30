@@ -12,6 +12,7 @@ Copy `.env.example` to `.env` and fill it in first.
 npm install                 # also generates the Prisma client
 npx prisma migrate deploy   # apply migrations; the only migration command allowed on real data
 npx prisma db seed          # placeholder accounts; dev database only
+npx tsx prisma/simulate.ts  # wipe and reseed the switcher's testing copies (<schema>_sim_<stage>); rerun after a new migration
 npm run dev
 npm run build
 npm test                    # Vitest, on TEST_DATABASE_URL

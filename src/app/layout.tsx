@@ -4,6 +4,7 @@ import { MotionConfig } from "@/components/motion";
 import { DevSwitcher } from "@/components/dev-switcher";
 import { Toaster } from "@/components/toaster";
 import { VercelInsights } from "@/components/vercel-insights";
+import { switcherOn } from "@/lib/sim";
 import "./globals.css";
 
 const sans = Inter_Tight({ subsets: ["latin"], variable: "--font-inter-tight" });
@@ -23,7 +24,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <Toaster />
         </MotionConfig>
         <VercelInsights />
-        {(process.env.NODE_ENV === "development" || process.env.ACCOUNT_SWITCHER === "on") && <DevSwitcher />}
+        {switcherOn() && <DevSwitcher />}
       </body>
     </html>
   );

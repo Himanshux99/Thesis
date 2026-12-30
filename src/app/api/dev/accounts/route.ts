@@ -1,9 +1,10 @@
 import { db } from "@/lib/db";
 import { auth } from "@/lib/auth";
+import { switcherOn } from "@/lib/sim";
 
 // Lists accounts and signs in as one with a shared password. 404 outside `next dev` unless ACCOUNT_SWITCHER is "on".
 // shortcut: no login check, anyone with the URL can use it while on; turn it off before real students use the site.
-const off = () => process.env.NODE_ENV !== "development" && process.env.ACCOUNT_SWITCHER !== "on";
+const off = () => !switcherOn();
 const notFound = () => new Response(null, { status: 404 });
 
 export async function GET() {
