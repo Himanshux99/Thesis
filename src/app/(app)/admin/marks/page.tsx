@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { Shell } from "@/components/shell";
 import { Empty, Panel } from "@/components/blocks";
 import { ClipboardCheckIcon } from "@/components/icons/clipboard-check";
+import { buttonVariants } from "@/components/ui/button";
 import { showTime } from "@/lib/time";
 import { REVIEWS, reviewName } from "@/modules/workflow/forms";
 import { pageViewer } from "@/modules/auth/page-viewer";
@@ -15,7 +16,17 @@ export default async function MarksPage({ searchParams }: { searchParams: Promis
   const { q = "", review: only = "" } = await searchParams;
   const marked = teams.filter((t) => t.reviews.length);
   return (
-    <Shell viewer={viewer} title={`Marks, ${name}`}>
+    <Shell
+      viewer={viewer}
+      title={`Marks, ${name}`}
+      actions={
+        teams.length > 0 && (
+          <a href="/api/admin/marks/export" download className={buttonVariants({ variant: "outline", size: "sm" })}>
+            Download marks report
+          </a>
+        )
+      }
+    >
       {!marked.length && (
         <Empty icon={ClipboardCheckIcon} title="No review is completed yet.">
           Marks appear here once a mentor completes a team&apos;s review.
