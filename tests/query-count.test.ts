@@ -2,6 +2,7 @@ import pg from "pg";
 import { describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
 import { adminOverview } from "@/modules/allocation/admin";
+import { analytics } from "@/modules/analytics";
 import { listRequests } from "@/modules/allocation";
 import { mentorOverview } from "@/modules/overview";
 import { allMarks } from "@/modules/reviews";
@@ -36,6 +37,7 @@ describe("query counts do not grow with the data", () => {
       approvalStatus: () => approvalStatus(office),
       allMarks: () => allMarks(office),
       listUsers: () => listUsers(office),
+      analytics: () => analytics(office),
       listRequests: () => listRequests(mentor),
     };
     const count = async () => {

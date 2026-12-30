@@ -6,6 +6,7 @@ import { Fragment, Suspense, use, useRef } from "react";
 import { BellIcon } from "@/components/icons/bell";
 import { CalendarCogIcon } from "@/components/icons/calendar-cog";
 import { CalendarDaysIcon } from "@/components/icons/calendar-days";
+import { ChartColumnIcon } from "@/components/icons/chart-column";
 import { ClipboardCheckIcon } from "@/components/icons/clipboard-check";
 import { GraduationCapIcon } from "@/components/icons/graduation-cap";
 import { HomeIcon } from "@/components/icons/home";
@@ -30,6 +31,7 @@ const ICONS: Record<string, AnimatedIcon> = {
   "/admin/users": UsersIcon,
   "/admin/students": UserPlusIcon,
   "/admin/marks": ClipboardCheckIcon,
+  "/admin/analytics": ChartColumnIcon,
   "/mentor": GraduationCapIcon,
   "/student": HomeIcon,
   "/student/topics": MessageSquareIcon,

@@ -13,7 +13,7 @@ import { Badge, Nav } from "./nav";
 const ADMIN_LINKS: [string, string[][]][] = [
   ["Allocation", [["/admin", "Teams"], ["/admin/mentors", "Mentors"], ["/admin/timeline", "Forms & timeline"]]],
   ["Setup", [["/admin/cycle", "Batches"], ["/admin/batch", "Batch setup"], ["/admin/users", "Users"], ["/admin/students", "Unteamed"]]],
-  ["Results", [["/admin/marks", "Marks"], ["/notifications", "Notifications"]]],
+  ["Results", [["/admin/marks", "Marks"], ["/admin/analytics", "Analytics"], ["/notifications", "Notifications"]]],
 ];
 const HOME = { student: "Home", mentor: "My teams" };
 const STUDENT_LINKS = [["/student/topics", "Topics"], ["/student/reviews", "Reviews"]];
