@@ -136,6 +136,10 @@ describe("team work", () => {
     expect((await call(meet, t.member, link)).status).toBe(403);
     expect((await call(meet, t.leader, { ...link, url: "javascript:alert(1)" })).status).toBe(400);
     expect((await call(meet, t.leader, link)).status).toBe(200);
+    expect((await call(meet, t.second, link)).status).toBe(404); // not this team's mentor
+    expect((await call(meet, t.stranger, link)).status).toBe(404);
+    expect((await call(meet, t.first, link)).status).toBe(200);
+    expect((await call(meet, t.admin, link)).status).toBe(200);
     expect((await call(meet, t.leader, { ...link, number: 1 })).status).toBe(409); // no review yet
 
     expect((await write(3)).body.error).toContain("Review 2 is not completed");
@@ -150,6 +154,9 @@ describe("team work", () => {
     expect((await call(feedback, t.leader, comment)).status).toBe(403);
     expect((await call(feedback, t.second, comment)).status).toBe(404);
     expect((await call(feedback, t.first, comment)).status).toBe(200);
+    expect((await call(feedback, t.first, { ...comment, feedback: "Add more tests" })).status).toBe(200);
+    const asMentor = await reviewPage(await viewerOf(t.first), t.teamId);
+    expect(asMentor.reviews[0].comments.map((c) => c.feedback)).toEqual(["Add tests", "Add more tests"]);
 
     // The admin marks it for the mentor.
     const names = markingOf({ marking: null })["1"].map((c) => c.name);
@@ -157,7 +164,7 @@ describe("team work", () => {
     expect((await call(evaluate, t.admin, { ...marks, category: "A - Very Good", projectType: "", remarks: "Good start" })).status).toBe(200);
     expect(await db.review.findFirst({ where: { teamId: t.teamId, number: 1 } })).toMatchObject({
       status: "completed",
-      feedback: "Add tests",
+      feedback: "Add more tests",
       category: "A - Very Good",
       projectType: null,
       remarks: "Good start",

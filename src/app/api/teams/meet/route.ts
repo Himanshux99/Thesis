@@ -9,7 +9,7 @@ const isWeb = (link: string) => ["http:", "https:"].includes(URL.parse(link)?.pr
 const url = z.string().trim().max(500).refine((link) => !link || isWeb(link));
 
 export const POST = (request: Request) =>
-  handle(request, "student", z.strictObject({ teamId: id, number: review.number.optional(), url }), async (viewer, body) => {
+  handle(request, ["student", "mentor", "super_admin"], z.strictObject({ teamId: id, number: review.number.optional(), url }), async (viewer, body) => {
     await saveMeetLink(viewer, body.teamId, body.number, body.url);
     return {};
-  });
+  }, { onTeam: true });

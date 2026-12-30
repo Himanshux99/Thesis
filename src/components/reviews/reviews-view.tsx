@@ -1,5 +1,4 @@
-import { PencilIcon, Undo2Icon } from "lucide-react";
-import { classOf } from "@/modules/workflow/divisions";
+import { MessageSquareTextIcon, PencilIcon, Undo2Icon } from "lucide-react";
 import Link from "next/link";
 import { ClipboardCheckIcon } from "@/components/icons/clipboard-check";
 import { ApiForm } from "@/components/api-form";
@@ -9,7 +8,7 @@ import { MeetLink } from "@/components/meet-link";
 import { TeamTabs } from "@/components/team-tabs";
 import { Upload } from "@/components/topics/upload";
 import { Donut } from "./donut";
-import { EntryEditor } from "./entry-editor";
+import { EntryEditor, MemberHeader } from "./entry-editor";
 import { MemberPicker } from "./member-picker";
 import { PercentSlider } from "./percent-slider";
 import { buttonVariants } from "@/components/ui/button";
@@ -78,9 +77,33 @@ export function RepoCard({ data, viewer }: { data: Data; viewer: Viewer }) {
   );
 }
 
+// No row, and nothing can be written yet: there is no status or deadline to show.
+const notYet = ({ data, form, blocker }: Props["review"]) => !data && (form.state === "closed" || !!blocker);
+
 export function ReviewPanel({ data, viewer, review }: Props) {
+  const status = review.data?.status;
+  const { deadline, state } = review.form;
+  const frozen = status === "submitted" || status === "completed";
   return (
-    <Panel id={`review-${review.number}`} data-testid={`review-${review.number}`} title={reviewName(review.number)}>
+    <Panel
+      id={`review-${review.number}`}
+      data-testid={`review-${review.number}`}
+      title={
+        <span className="flex flex-wrap items-center gap-2.5">
+          {reviewName(review.number)}
+          {!notYet(review) && <Status tone={status ? statusTone[status] : "neutral"}>{status ? statusText[status] : "Not started"}</Status>}
+        </span>
+      }
+      aside={
+        !notYet(review) &&
+        !frozen &&
+        deadline && (
+          <p className="ml-auto text-sm text-muted-foreground">
+            {state === "locked" ? "The form closed on" : "Open until"} {showTime(deadline)}
+          </p>
+        )
+      }
+    >
       <Body data={data} viewer={viewer} review={review} />
     </Panel>
   );
@@ -92,13 +115,16 @@ function Body({ data, viewer, review }: Props) {
   const isLeader = data.team.leaderId === viewer.user.id;
   const status = row?.status;
   const frozen = status === "submitted" || status === "completed";
-  if (!row && (form.state === "closed" || blocker)) {
+  if (notYet(review)) {
     return <p className="text-muted-foreground">{form.state === "closed" ? "Not released yet. You will get a notification when the admin opens it." : blocker}</p>;
   }
   // A submitted review can still be improved, until the mentor completes it.
   const canEdit = isStudent && !viewer.readOnly && data.team.cycle.active && form.state === "open" && !blocker && status !== "completed";
   // The one still standing is already shown in red above.
   const earlier = status === "rejected" ? review.sentBack.slice(0, -1) : review.sentBack;
+  // Students get the standing comment; the mentor and admin get every one, newest first.
+  const comments: { id: string; feedback: string; at?: Date }[] =
+    !isStudent && review.comments.length ? review.comments.toReversed() : row?.feedback ? [{ id: "latest", feedback: row.feedback }] : [];
   const allWritten = data.members.every((m) => row?.contributions.some((c) => c.userId === m.userId));
 
   const entryFor = (userId: string) => row?.contributions.find((c) => c.userId === userId);
@@ -109,39 +135,46 @@ function Body({ data, viewer, review }: Props) {
     const entry = entryFor(member.userId);
     const id = `${number}-${member.userId}`;
     const form = mine && (
-      <ApiForm key={entry?.text} url="/api/reviews/entry" label="Save entry" done="Entry saved">
+      <ApiForm key={entry?.text} url="/api/reviews/entry" label="Save entry" done="Entry saved" box={{ id: `entry-${id}`, name: "text", required: true, maxLength: 5000, defaultValue: entry?.text, placeholder: "What did this person do for this review? For example: designed the database, built the login page and tested it." }}>
         <input type="hidden" name="teamId" value={data.team.id} />
         <input type="hidden" name="number" value={number} />
         <input type="hidden" name="userId" value={member.userId} />
-        <Label htmlFor={`entry-${id}`}>Contribution of {member.user.name}</Label>
-        <Textarea id={`entry-${id}`} name="text" required maxLength={5000} defaultValue={entry?.text} />
+        <Label htmlFor={`entry-${id}`} className="sr-only">
+          Contribution of {member.user.name}
+        </Label>
       </ApiForm>
     );
     const attach = mine && entry && entry.uploads.length < 5 && (
       <Upload id={`files-${id}`} label="Attach a file" teamId={data.team.id} topicId={null} contributionId={entry.id} />
     );
     return (
-      <div key={member.userId} className="flex flex-col gap-2 border-t pt-3">
+      <div key={member.userId} className="overflow-hidden rounded-xl border bg-white">
         {mine && entry ? (
           <EntryEditor key={entry.text} name={member.user.name} text={entry.text}>
             {form}
           </EntryEditor>
         ) : (
           <>
-            <p className="break-words font-medium">{member.user.name}</p>
-            {mine ? form : <p className="break-words whitespace-pre-wrap">{entry?.text ?? "No entry yet."}</p>}
-            {mine && !entry && <p className="text-sm text-muted-foreground">Save the entry first, then you can attach a file.</p>}
+            <MemberHeader name={member.user.name} />
+            <div className="flex flex-col gap-2 px-4 py-3">
+              {mine ? form : <p className={cn("break-words whitespace-pre-wrap", !entry && "text-muted-foreground")}>{entry?.text ?? "No entry yet."}</p>}
+              {mine && !entry && <p className="text-sm text-muted-foreground">Save the entry first, then you can attach a file.</p>}
+            </div>
           </>
         )}
-        {entry?.uploads.map((file) => (
-          <div key={file.id} className="flex items-center justify-between gap-2 rounded-lg border bg-white px-3 py-2">
-            <a href={`/api/files/${file.id}`} className={`${LINK} min-w-0 break-all`}>
-              {file.name}
-            </a>
-            {mine && <ApiForm url={`/api/files/${file.id}/remove`} label="Remove file" variant="danger" compact icon done="File removed" confirm={`Remove ${file.name}?`} />}
+        {(!!entry?.uploads.length || attach) && (
+          <div className="flex flex-col gap-2 border-t px-4 py-3">
+            {entry?.uploads.map((file) => (
+              <div key={file.id} className="flex items-center justify-between gap-2 rounded-lg border bg-white px-3 py-2">
+                <a href={`/api/files/${file.id}`} className={`${LINK} min-w-0 break-all`}>
+                  {file.name}
+                </a>
+                {mine && <ApiForm url={`/api/files/${file.id}/remove`} label="Remove file" variant="danger" compact icon done="File removed" confirm={`Remove ${file.name}?`} />}
+              </div>
+            ))}
+            {attach}
           </div>
-        ))}
-        {attach}
+        )}
       </div>
     );
   }
@@ -157,14 +190,25 @@ function Body({ data, viewer, review }: Props) {
     );
   }
 
+  const commentBox = comments.length > 0 && (
+    <div className="flex flex-col gap-2 rounded-lg border border-primary/40 bg-primary/10 p-3">
+      <p className="flex items-center gap-2 font-semibold">
+        <MessageSquareTextIcon className="size-4 shrink-0" aria-hidden="true" />
+        {isStudent ? "Mentor's comment" : "Comment history"}
+      </p>
+      <ol className="flex flex-col gap-2">
+        {comments.map((c) => (
+          <li key={c.id} className="rounded-md border bg-white px-3 py-2">
+            <p className="font-medium break-words whitespace-pre-wrap">{c.feedback}</p>
+            {c.at && <p className="text-xs text-muted-foreground">{showTime(c.at)}</p>}
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+
   return (
     <>
-      <Status tone={status ? statusTone[status] : "neutral"}>{status ? statusText[status] : "Not started"}</Status>
-      {!frozen && form.deadline && (
-        <p className="text-sm">
-          {form.state === "locked" ? "The form closed on" : "Open until"} {showTime(form.deadline)}.
-        </p>
-      )}
       {status === "rejected" && (
         <div className="flex flex-col gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3">
           <p className="flex items-center gap-2 font-semibold text-destructive">
@@ -174,6 +218,7 @@ function Body({ data, viewer, review }: Props) {
           <p className="rounded-md border bg-white px-3 py-2 font-medium break-words whitespace-pre-wrap">Reason: {row!.reason}</p>
         </div>
       )}
+      {isStudent && commentBox}
       {!isStudent && earlier.length > 0 && (
         <div className="flex flex-col gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3">
           <p className="flex items-center gap-2 font-semibold text-warning">
@@ -196,8 +241,8 @@ function Body({ data, viewer, review }: Props) {
           <p className="font-medium">Project completion</p>
         </div>
       )}
-      {row?.feedback && <p className="break-words whitespace-pre-wrap">Mentor&apos;s comment: {row.feedback}</p>}
-      {row && <MeetLink url={row.meetLink} teamId={data.team.id} number={number} canSet={isLeader && data.team.cycle.active && !viewer.readOnly} />}
+      {/* New links are set in the chat; ones already saved on a review still show. */}
+      {row && <MeetLink url={row.meetLink} teamId={data.team.id} number={number} canSet={false} />}
 
       {!canEdit ? (
         data.members.map((m) => entryOf(m, false))
@@ -238,18 +283,19 @@ function Body({ data, viewer, review }: Props) {
             <input type="hidden" name="teamId" value={data.team.id} />
             <input type="hidden" name="form" value={`review${number}`} />
             <Label htmlFor={`reason-${number}`}>Reason</Label>
-            <Textarea id={`reason-${number}`} name="reason" required minLength={3} maxLength={500} />
+            <Textarea id={`reason-${number}`} name="reason" placeholder="Why does your team need more time?" required minLength={3} maxLength={500} />
           </ApiForm>
         ) : (
           <p className="text-sm">Your leader can ask for an extension.</p>
         ))}
 
+      {!isStudent && commentBox}
+
       {!isStudent && data.team.cycle.active && status === "submitted" && (
-        <ApiForm key={row!.feedback} url="/api/reviews/feedback" label="Send comment" variant="outline" done="Comment sent" className="border-t pt-3">
+        <ApiForm key={review.comments.length} url="/api/reviews/feedback" label="Send comment" done="Comment sent" className="border-t pt-3" box={{ id: `comment-${number}`, name: "feedback", required: true, maxLength: 2000, className: "min-h-16", placeholder: "What should the team know or improve?" }}>
           <input type="hidden" name="teamId" value={data.team.id} />
           <input type="hidden" name="number" value={number} />
           <Label htmlFor={`comment-${number}`}>Comment without sending back</Label>
-          <Textarea id={`comment-${number}`} name="feedback" required maxLength={2000} defaultValue={row!.feedback ?? ""} />
         </ApiForm>
       )}
 
@@ -273,7 +319,7 @@ function Body({ data, viewer, review }: Props) {
                 <input type="hidden" name="teamId" value={data.team.id} />
                 <input type="hidden" name="number" value={number} />
                 <Label htmlFor={`reject-${number}`}>Reason for sending it back</Label>
-                <Textarea id={`reject-${number}`} name="reason" className="bg-white" required minLength={3} maxLength={2000} />
+                <Textarea id={`reject-${number}`} name="reason" className="bg-white" placeholder="What is wrong, and what should the team change?" required minLength={3} maxLength={2000} />
               </ApiForm>
             </>
           )}
@@ -391,11 +437,6 @@ function Evaluate({ data, review }: Props) {
       )}
       {number > 1 && (
         <>
-          <p className="break-words text-sm">
-            {new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium" })}. Division{" "}
-            {[...new Set(data.members.map((m) => classOf(m.user)))].join(", ")}. Group {data.team.groupId}. Guide: {data.mentor}. Title:{" "}
-            {data.title}
-          </p>
           {text("domain", "Domain of project", data.domains[0])}
           {text("qualityGrade", "Quality grade")}
           {text("nature", "Nature of project")}
@@ -432,7 +473,7 @@ function Evaluate({ data, review }: Props) {
         })}
       />
       <Label htmlFor={`remarks-${number}`}>Remarks (optional)</Label>
-      <Textarea id={`remarks-${number}`} name="remarks" maxLength={2000} defaultValue={row.remarks ?? ""} />
+      <Textarea id={`remarks-${number}`} name="remarks" placeholder="Notes on the team's work (optional)" maxLength={2000} defaultValue={row.remarks ?? ""} />
     </ApiForm>
   );
 }

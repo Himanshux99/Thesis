@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { jsonHeaders } from "@/lib/json-headers";
 import { cn } from "@/lib/utils";
 import { toasts } from "./toaster";
+import { WordsTextarea, type WordsTextareaProps } from "./word-count";
 import { SaveState, useUnsaved } from "./unsaved";
 import { useHydrated } from "./use-hydrated";
 
@@ -25,6 +26,7 @@ export function ApiForm({
   disabled,
   className,
   bar,
+  box,
   children,
 }: {
   url: string;
@@ -39,6 +41,7 @@ export function ApiForm({
   disabled?: boolean;
   className?: string;
   bar?: React.ReactNode; // keeps the button, beside this, in reach at the foot of a long form
+  box?: WordsTextareaProps; // the form's main textarea, which takes the button inside it
   children?: React.ReactNode;
 }) {
   const router = useRouter();
@@ -87,10 +90,10 @@ export function ApiForm({
       aria-label={ariaLabel ?? (icon ? label : undefined)}
       title={icon ? label : undefined}
       variant={variant}
-      size={compact ? "sm" : "default"}
+      size={compact || box ? "sm" : "default"}
       disabled={!hydrated || disabled}
       pending={sending || refreshing}
-      className={cn(bar ? "shrink-0" : compact ? "self-start" : "w-full sm:w-auto sm:self-start", children && !compact && !bar && "mt-1")}
+      className={cn(bar || box ? "shrink-0" : compact ? "self-start" : "w-full sm:w-auto sm:self-start", children && !compact && !bar && !box && "mt-1")}
     >
       {icon === true ? <Trash2Icon aria-hidden="true" /> : icon || label}
     </Button>
@@ -99,7 +102,17 @@ export function ApiForm({
   return (
     <form {...unsaved.form} method="post" onSubmit={submit} className={cn("flex flex-col gap-2", className)}>
       {children}
-      {bar ? (
+      {box ? (
+        <WordsTextarea
+          {...box}
+          action={
+            <>
+              {saves && <SaveState dirty={unsaved.dirty} />}
+              {button}
+            </>
+          }
+        />
+      ) : bar ? (
         <div className="sticky bottom-3 z-10 flex items-center justify-between gap-3 rounded-xl border border-white bg-white py-2.5 pr-2.5 pl-4 shadow-[0_8px_24px_-8px_#0003]">
           <div className="flex flex-col">
             {bar}

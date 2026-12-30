@@ -83,7 +83,7 @@ export function TopicsView({ data, viewer, chat = true }: { data: Data; viewer: 
               <ApiForm url="/api/topics/extension" label="Request Extension" done="Extension requested" className="max-w-md">
                 <input type="hidden" name="teamId" value={team.id} />
                 <Label htmlFor="reason">Reason</Label>
-                <Textarea id="reason" name="reason" required minLength={3} maxLength={500} />
+                <Textarea id="reason" name="reason" placeholder="Why does your team need more time?" required minLength={3} maxLength={500} />
               </ApiForm>
             ) : (
               <p className="text-sm">Your leader can ask for an extension.</p>
@@ -140,7 +140,6 @@ export function TopicsView({ data, viewer, chat = true }: { data: Data; viewer: 
       >
           <p className="break-words text-sm">{data.members.join(", ")}</p>
           <p className="break-words text-sm">Mentor: {data.mentor}</p>
-          <MeetLink url={team.meetLink} teamId={team.id} canSet={isLeader && team.cycle.active} />
           <BlankForm />
       </Panel>
 
@@ -148,7 +147,7 @@ export function TopicsView({ data, viewer, chat = true }: { data: Data; viewer: 
       </div>
 
       {chat && (
-        <Panel title={<Titled icon={MessageSquareIcon}>Chat</Titled>} className="lg:sticky lg:top-6">
+        <Panel title={<Titled icon={MessageSquareIcon}>Chat</Titled>} aside={<MeetLink url={team.meetLink} teamId={team.id} canSet={isLeader && team.cycle.active && !viewer.readOnly} />} className="lg:sticky lg:top-6">
           <Chat key={team.id} teamId={team.id} />
         </Panel>
       )}

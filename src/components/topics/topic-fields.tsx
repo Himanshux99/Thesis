@@ -9,7 +9,7 @@ export function TopicFields({ prefix, topic }: { prefix: string; topic?: TopicTe
   return (
     <>
       <Label htmlFor={`${prefix}-title`}>Title</Label>
-      <Input id={`${prefix}-title`} name="title" className="md:text-base" required maxLength={200} defaultValue={topic?.title} />
+      <Input id={`${prefix}-title`} name="title" placeholder="For example: Attendance system using face recognition" className="md:text-base" required maxLength={200} defaultValue={topic?.title} />
       <MarkdownField id={`${prefix}-description`} name="description" defaultValue={topic?.description} />
       <LinkFields id={`${prefix}-links`} links={topic?.links} />
     </>

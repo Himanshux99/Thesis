@@ -1,5 +1,6 @@
 import { MessageSquareIcon } from "@/components/icons/message-square";
 import { Empty, LINK } from "@/components/blocks";
+import { MeetLink } from "@/components/meet-link";
 import { ChatColumns } from "@/components/topics/chat-columns";
 import { ReviewsView } from "@/components/reviews/reviews-view";
 import { Shell } from "@/components/shell";
@@ -25,7 +26,7 @@ export default async function StudentReviewsPage() {
   return (
     <Shell viewer={viewer} title="Reviews" back={{ href: "/student", label: "Back to team" }}>
       <AutoRefresh poll />
-      <ChatColumns teamId={team.id}>
+      <ChatColumns teamId={team.id} meet={<MeetLink url={team.meetLink} teamId={team.id} canSet={!viewer.readOnly && team.leaderId === viewer.user.id} />}>
         <ReviewsView data={await reviewPage(viewer, team.id)} viewer={viewer} />
       </ChatColumns>
     </Shell>

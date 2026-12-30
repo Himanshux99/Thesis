@@ -1,6 +1,7 @@
 import { ApiForm } from "@/components/api-form";
 import { RepoCard, ReviewPanel } from "@/components/reviews/reviews-view";
 import { TeamTabs } from "@/components/team-tabs";
+import { MeetLink } from "@/components/meet-link";
 import { ChatColumns } from "@/components/topics/chat-columns";
 import { TopicsView } from "@/components/topics/topics-view";
 import type { Viewer } from "@/modules/auth/guard";
@@ -23,7 +24,7 @@ export function TeamWork({
   // Open on the review waiting to be marked, if there is one.
   const waiting = reviews.reviews.find((r) => r.data?.status === "submitted");
   return (
-    <ChatColumns teamId={data.team.id} title="Chat with the team">
+    <ChatColumns teamId={data.team.id} title="Chat with the team" meet={<MeetLink url={data.team.meetLink} teamId={data.team.id} canSet={data.team.cycle.active} />}>
       <RepoCard data={reviews} viewer={viewer} />
       <TeamTabs
         key={data.team.id}

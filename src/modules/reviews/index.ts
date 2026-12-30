@@ -171,7 +171,7 @@ export async function evaluate(viewer: Viewer, teamId: string, number: ReviewNum
 // Every review as the team and its mentor see them.
 export async function reviewPage(viewer: Viewer, teamId: string) {
   const team = await teamAccess(viewer, teamId);
-  const [members, rows, cycle, topic, domains, signed, windows, extensions, rejections] = await Promise.all([
+  const [members, rows, cycle, topic, domains, signed, windows, extensions, logged] = await Promise.all([
     db.teamMember.findMany({
       where: { teamId },
       include: { user: { select: { name: true, rollNumber: true, branch: true, division: true, past: pastIn(team.cycleId) } } },
@@ -181,18 +181,19 @@ export async function reviewPage(viewer: Viewer, teamId: string) {
       include: { marks: true, contributions: { include: { uploads: { where: { ready: true }, orderBy: { createdAt: "asc" } } } } },
     }),
     db.cycle.findUniqueOrThrow({ where: { id: team.cycleId } }),
-    db.topic.findFirst({ where: { teamId, status: "approved" }, select: { title: true } }),
+    db.topic.findFirst({ where: { teamId, status: "approved" }, select: { id: true } }),
     db.domain.findMany({ where: { teams: { some: { id: teamId } } }, select: { name: true } }),
     db.upload.count({ where: signedForm(teamId) }),
     // All three reviews at once, rather than asking again for each.
     db.formWindow.findMany({ where: { cycleId: team.cycleId } }),
     db.formExtension.findMany({ where: { teamId }, orderBy: { createdAt: "desc" } }),
-    // The row keeps only the latest reason; the audit log has every one.
+    // The row keeps only the latest reason and comment; the audit log has every one.
     db.auditLog.findMany({
-      where: { cycleId: team.cycleId, action: "review.rejected", data: { path: ["teamId"], equals: teamId } },
+      where: { cycleId: team.cycleId, action: { in: ["review.rejected", "review.feedback"] }, data: { path: ["teamId"], equals: teamId } },
       orderBy: { createdAt: "asc" },
     }),
   ]);
+  const history = logged.map((l) => ({ ...(l.data as { number: number; reason: string; feedback: string }), id: l.id, action: l.action, at: l.createdAt }));
   const reviews = REVIEWS.map((number) => {
     const form = `review${number}`;
     const asked = extensions.filter((e) => e.form === form);
@@ -206,12 +207,12 @@ export async function reviewPage(viewer: Viewer, teamId: string) {
       form: stateOf(windows.find((w) => w.form === form), new Date(extendedTo)),
       blocker: why,
       extension: asked[0] ?? null,
-      sentBack: rejections
-        .map((r) => ({ ...(r.data as { number: number; reason: string }), id: r.id, at: r.createdAt }))
-        .filter((r) => r.number === number),
+      sentBack: history
+        .filter((r) => r.number === number && r.action === "review.rejected"),
+      comments: history.filter((r) => r.number === number && r.action === "review.feedback"),
     };
   });
-  return { team, members: membersAsOf(members), reviews, title: topic?.title ?? "", domains: domains.map((d) => d.name), mentor: team.requests[0].mentor.name };
+  return { team, members: membersAsOf(members), reviews, domains: domains.map((d) => d.name) };
 }
 
 // The department admin's view of every mark.

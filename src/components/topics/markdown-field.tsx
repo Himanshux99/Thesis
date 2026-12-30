@@ -1,11 +1,13 @@
 "use client";
 
 import { BoldIcon, EyeIcon, HeadingIcon, ItalicIcon, LinkIcon, ListIcon, PencilIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Markdown } from "@/components/markdown";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { InputGroup, InputGroupAddon, InputGroupTextarea } from "@/components/ui/input-group";
+import { WordCount } from "@/components/word-count";
+import { DESCRIPTION_WORDS, tooLong } from "@/lib/words";
 
 const TOOLS = [
   { name: "Bold", icon: BoldIcon, before: "**", after: "**", sample: "bold text", key: "b" },
@@ -19,6 +21,7 @@ export function MarkdownField({ id, name, defaultValue = "" }: { id: string; nam
   const [value, setValue] = useState(defaultValue);
   const [preview, setPreview] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => box.current?.setCustomValidity(tooLong(value, DESCRIPTION_WORDS)), [value]);
 
   function insert({ before, after, sample }: (typeof TOOLS)[number]) {
     const area = box.current!;
@@ -48,22 +51,31 @@ export function MarkdownField({ id, name, defaultValue = "" }: { id: string; nam
         </Button>
       </div>
       {/* Hidden, not removed, so the form still sends it. */}
-      <Textarea
-        ref={box}
-        id={id}
-        name={name}
-        required
-        maxLength={5000}
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        onKeyDown={(e) => {
-          const tool = (e.ctrlKey || e.metaKey) && TOOLS.find((t) => t.key === e.key.toLowerCase());
-          if (!tool) return;
-          e.preventDefault();
-          insert(tool);
-        }}
-        className={preview ? "hidden" : "min-h-64 md:text-base"}
-      />
+      <InputGroup className={preview ? "hidden" : "bg-white"}>
+        <InputGroupTextarea
+          ref={box}
+          placeholder="What problem does it solve, who is it for, and how will you build it?"
+          id={id}
+          name={name}
+          required
+          aria-describedby={`${id}-words`}
+          // A hidden box cannot show why it blocks the form.
+          onInvalid={() => setPreview(false)}
+          maxLength={5000}
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          onKeyDown={(e) => {
+            const tool = (e.ctrlKey || e.metaKey) && TOOLS.find((t) => t.key === e.key.toLowerCase());
+            if (!tool) return;
+            e.preventDefault();
+            insert(tool);
+          }}
+          className="min-h-64 md:text-base"
+        />
+        <InputGroupAddon align="block-end">
+          <WordCount id={`${id}-words`} text={value} max={DESCRIPTION_WORDS} />
+        </InputGroupAddon>
+      </InputGroup>
       {preview && (
         <div className="min-h-64 rounded-lg border bg-white p-3">
           <Markdown>{value}</Markdown>

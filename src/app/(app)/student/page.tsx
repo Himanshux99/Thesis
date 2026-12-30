@@ -30,6 +30,7 @@ import { classOf } from "@/modules/workflow/divisions";
 import { InviteSearch } from "./invite-search";
 import { MentorPicker } from "./mentor-picker";
 import { TopicTurn } from "@/components/topics/turn";
+import { MeetLink } from "@/components/meet-link";
 import { ChatColumns } from "@/components/topics/chat-columns";
 import { topicSummary } from "@/modules/topics";
 import { reviewPage } from "@/modules/reviews";
@@ -106,7 +107,7 @@ export default async function StudentPage() {
             (rankingClosed(cycle) ? "The mentor ranking deadline has passed." : `Rank your mentors by ${showTime(cycle.rankingDeadline)}.`),
         ].filter((line) => typeof line === "string")}
       />
-      {team && (accepted ? <ChatColumns teamId={team.id}>{teamPanels}</ChatColumns> : teamPanels)}
+      {team && (accepted ? <ChatColumns teamId={team.id} meet={<MeetLink url={team.meetLink} teamId={team.id} canSet={!viewer.readOnly && cycle.active && team.leaderId === viewer.user.id} />}>{teamPanels}</ChatColumns> : teamPanels)}
       {team ? null : closed || viewer.readOnly ? (
         <Empty icon={UsersRoundIcon} title="You are not in a team">
           {viewer.readOnly ? "You had no team in this batch." : "The admin will place you in a team."}
@@ -383,7 +384,7 @@ function Team({ team, viewer, closed }: { team: Team; viewer: Viewer; closed: bo
               <ApiForm url="/api/teams/leave" label="Leave team" variant="danger" done="You left the team" confirm="Leave this team? To return you need its code and a free place.">
                 <Label htmlFor="leave-code">Type {team.code} to leave</Label>
                 {/* No name, so it is checked here and not sent. */}
-                <Input id="leave-code" autoComplete="off" autoCapitalize="characters" required pattern={`${team.code}|${team.code.toLowerCase()}`} className="max-w-xs font-mono" />
+                <Input id="leave-code" placeholder="Type the team code" autoComplete="off" autoCapitalize="characters" required pattern={`${team.code}|${team.code.toLowerCase()}`} className="max-w-xs font-mono" />
               </ApiForm>
             </details>
           </div>

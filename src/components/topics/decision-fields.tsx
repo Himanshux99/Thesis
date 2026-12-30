@@ -25,7 +25,7 @@ export function DecisionFields({ topicId }: { topicId: string }) {
         ))}
       </fieldset>
       <Label htmlFor={`feedback-${topicId}`}>Feedback ({needsFeedback ? "required" : "optional"})</Label>
-      <Textarea id={`feedback-${topicId}`} name="feedback" required={needsFeedback} maxLength={2000} />
+      <Textarea id={`feedback-${topicId}`} name="feedback" placeholder="What should the team change, or why is it rejected?" required={needsFeedback} maxLength={2000} />
     </>
   );
 }
