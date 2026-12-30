@@ -177,4 +177,11 @@ R2, Queues, Redis, FCM and monitoring arrive with the milestone that first needs
   - Files: `src/modules/auth/guard.ts`, `src/modules/workflow/cycle.ts`, `src/components/batch-switcher.tsx`.
   - Checks: batches stay separate; promotion keeps old teams, marks and roll numbers; a closed batch cannot be written.
 
-v2.0 (old data import, dashboards) is not scheduled. CSV export and the rest of `docs/OLD_SITE_GAPS.md` are built.
+v2.0 (old data import) is not scheduled. CSV export and the rest of `docs/OLD_SITE_GAPS.md` are built.
+
+Added later, all admin only:
+
+- **CSV import** of students and mentors into a batch (`src/modules/users/import.ts`), with a forced password change at first login.
+- **Users table** with editing of batch and role (`src/app/(app)/admin/users/`).
+- **Marks report**, one CSV row per student (`src/modules/reviews/report.ts`).
+- **Analytics** page for the batch (`src/modules/analytics.ts`).

@@ -43,5 +43,8 @@ Next.js, TypeScript, Prisma, PostgreSQL (Supabase), Better Auth, shadcn/ui, Tail
 - A cycle is a batch; several can be open. Never assume one active cycle per department: use the viewer's selected batch, or the team's own `cycleId`.
 - Students and mentors read earlier batches; promotion never changes old teams or marks.
 - Each batch has its own domains, and mentor expertise is per batch. A new batch copies both from the one on screen.
+- The admin imports students and mentors from CSV into the batch on screen. A mentor is "in a batch" when published for it (`CycleMentor`). Import never changes an existing account; it only adds an existing mentor to the batch.
+- An imported account's first password is two letters of the first name, two of the last, then day and month of birth (`ASPA2111`), so it must be changed at first login. Birth dates are not stored.
+- The admin can change anyone's batch or role unless records would break: a student in a team stays in its batch, a role does not change across team or mentoring history, and a batch that started allocating keeps its mentors.
 
 Other defaults are in `docs/PLAN.md`.
