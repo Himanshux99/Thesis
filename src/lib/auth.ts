@@ -21,6 +21,7 @@ export const auth = betterAuth({
     additionalFields: {
       role: { type: "string", input: false },
       departmentId: { type: "string", input: false },
+      branch: { type: "string", input: false, required: false },
       division: { type: "string", input: false, required: false },
       rollNumber: { type: "string", input: false, required: false },
       cycleId: { type: "string", input: false, required: false },

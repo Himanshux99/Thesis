@@ -6,7 +6,15 @@
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-heading: var(--font-sans);
-  --font-sans: var(--font-public-sans), system-ui, sans-serif;
+  --font-sans: var(--font-inter-tight), system-ui, sans-serif;
+  --font-serif: var(--font-instrument), "Times New Roman", serif;
+  --shadow-soft: 0 1px 2px #0000000d, 0 6px 14px -6px #00000014;
+  --shadow-lift: 0 1px 2px #0002, 3px 4px 7px -1px #0003;
+  --color-brand: var(--brand);
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-soft: var(--brand-soft);
+  --color-panel: var(--panel);
+  --color-app: var(--app);
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-canvas: var(--canvas);
@@ -36,28 +44,37 @@
 }
 
 :root {
-  --canvas: oklch(0.968 0 0);
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.18 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.18 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.18 0 0);
-  --primary: oklch(0.2 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.955 0 0);
-  --secondary-foreground: oklch(0.2 0 0);
-  --muted: oklch(0.955 0 0);
-  --muted-foreground: oklch(0.45 0 0);
-  --accent: oklch(0.955 0 0);
-  --accent-foreground: oklch(0.2 0 0);
-  --destructive: oklch(0.51 0.2 27);
-  --success: oklch(0.46 0.12 150);
-  --warning: oklch(0.49 0.11 65);
-  --border: oklch(0.9 0 0);
-  --input: oklch(0.82 0 0);
-  --ring: oklch(0.45 0 0);
-  --radius: 0.625rem;
+  color-scheme: light;
+  /* page behind public screens, the frame around the app, the frame itself, the content area */
+  --page: #f6f6f6;
+  --panel: #e7e7e7;
+  --app: #f0f0f0;
+  --canvas: #f4f4f4;
+  --background: #fff;
+  --foreground: #141414;
+  --card: #fafafa;
+  --card-foreground: #141414;
+  --popover: #fff;
+  --popover-foreground: #141414;
+  --primary: #0061c9;
+  --primary-foreground: #fff;
+  --secondary: #f0f0f0;
+  --secondary-foreground: #141414;
+  --muted: #efefef;
+  --muted-foreground: #5c5c5c;
+  --accent: #e6e6e6;
+  --accent-foreground: #141414;
+  --brand: #0061c9;
+  /* The accent where it is small text. */
+  --brand-ink: #004f9f;
+  --brand-soft: #e0efff;
+  --destructive: #c4161c;
+  --success: #0a7d47;
+  --warning: #8a5200;
+  --border: #dedede;
+  --input: #cfcfcf;
+  --ring: var(--brand);
+  --radius: 0.5rem;
 }
 
 @layer base {
@@ -65,7 +82,8 @@
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-canvas text-foreground;
+    background: var(--page);
+    @apply text-foreground;
   }
   h1, h2, h3 {
     text-wrap: balance;
@@ -74,9 +92,83 @@
     @apply bg-primary text-primary-foreground;
   }
   input[type="checkbox"] {
-    accent-color: var(--primary);
+    accent-color: var(--brand);
+  }
+  summary {
+    list-style: none;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary:not(.rounded-full)::after {
+    content: "";
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-left: 8px;
+    border: solid currentColor;
+    border-width: 0 1.6px 1.6px 0;
+    transform: translateY(-2px) rotate(45deg);
+  }
+  details[open] > summary:not(.rounded-full)::after {
+    transform: translateY(1px) rotate(225deg);
   }
   html {
     @apply font-sans;
+  }
+}
+
+/* Our own dropdown list on the native select, so forms and keyboards work as before.
+   Unlayered to beat the select's utility classes. Browsers without support keep their default list. */
+@supports (appearance: base-select) {
+  [data-slot="native-select"],
+  [data-slot="native-select"]::picker(select) {
+    appearance: base-select;
+  }
+  [data-slot="native-select"] {
+    align-items: center;
+  }
+  [data-slot="native-select"]::picker-icon {
+    display: none;
+  }
+  [data-slot="native-select"]::picker(select) {
+    min-width: anchor-size(width);
+    max-height: min(320px, 50vh);
+    margin-block: 4px;
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: #fff;
+    box-shadow: 0 8px 24px -8px #0003;
+  }
+  [data-slot="native-select"] option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 36px;
+    padding: 6px 10px;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--foreground);
+    cursor: pointer;
+  }
+  [data-slot="native-select"] option:hover,
+  [data-slot="native-select"] option:focus-visible {
+    background: var(--muted);
+    outline: none;
+  }
+  [data-slot="native-select"] option:checked {
+    background: var(--brand-soft);
+    color: var(--brand-ink);
+    font-weight: 500;
+  }
+  [data-slot="native-select"] option:disabled {
+    color: var(--muted-foreground);
+    cursor: default;
+  }
+  [data-slot="native-select"] option::checkmark {
+    order: 1;
+    margin-left: auto;
   }
 }

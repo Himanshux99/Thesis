@@ -9,7 +9,8 @@ export function AutoRefresh({ poll }: { poll: boolean }) {
   const router = useRouter();
   useEffect(() => {
     const refresh = () => {
-      if (!document.hidden) router.refresh();
+      // Not while someone is writing: a teammate's save would otherwise replace their form.
+      if (!document.hidden && !document.querySelector("[data-editing]")) router.refresh();
     };
     const timer = poll ? setInterval(refresh, 30_000) : undefined;
     document.addEventListener("visibilitychange", refresh);

@@ -5,7 +5,7 @@ import { audit } from "@/modules/allocation/store";
 import { HttpError, type Viewer } from "@/modules/auth/guard";
 import { assertReviewOpen, type ReviewNumber } from "@/modules/reviews";
 import { assertOpen, changed, editableTopic, record } from "@/modules/topics";
-import { teamAccess, withTeam, type AccessTeam } from "@/modules/topics/access";
+import { teamAccess, tellMentor, withTeam, type AccessTeam } from "@/modules/topics/access";
 import { ARCHIVE_TYPES, MAX_FILES } from "./rules";
 import { downloadUrl, remove, stored, uploadUrl } from "./storage";
 
@@ -89,6 +89,7 @@ export async function finishUpload(viewer: Viewer, id: string) {
     await discard(upload);
     throw new HttpError(400, "The uploaded file does not match");
   }
+  let resubmitted = false;
   const replaced = await withTeam(viewer, teamId, async (tx, team) => {
     await assertCanUpload(tx, viewer, team, { topicId, contributionId, project });
     // Rechecked here: an upload that stopped counting while pending could otherwise be finished as a sixth.
@@ -100,6 +101,8 @@ export async function finishUpload(viewer: Viewer, id: string) {
     const { count } = await tx.upload.updateMany({ where: { id, ready: false }, data: { ready: true } });
     if (!count) throw new HttpError(409, "This file is already saved");
     if (topicId) {
+      const before = await tx.topic.findUniqueOrThrow({ where: { id: topicId }, select: { status: true } });
+      resubmitted = before.status === "changes_requested";
       await tx.topic.update({ where: { id: topicId }, data: changed });
       await record(tx, viewer, topicId, "file_added", { name });
     } else if (signedForm) {
@@ -108,6 +111,7 @@ export async function finishUpload(viewer: Viewer, id: string) {
     return old;
   });
   if (replaced) await remove(replaced.key);
+  if (resubmitted) await tellMentor(teamId, "resubmitted a topic");
 }
 
 async function discard({ id, key }: Upload) {
@@ -118,6 +122,7 @@ async function discard({ id, key }: Upload) {
 export async function removeAttachment(viewer: Viewer, id: string) {
   const upload = await findUpload(viewer, id);
   const { teamId, topicId, contributionId, project, name, key } = upload;
+  let resubmitted = false;
   await withTeam(viewer, teamId, async (tx, team) => {
     if (project) {
       assertLeader(viewer, team, "remove project files");
@@ -132,12 +137,13 @@ export async function removeAttachment(viewer: Viewer, id: string) {
     }
     if (!topicId) throw new HttpError(409, "Upload a new signed form to replace this one");
     await assertOpen(tx, viewer, teamId);
-    await editableTopic(tx, teamId, topicId);
+    resubmitted = (await editableTopic(tx, teamId, topicId)).status === "changes_requested";
     await tx.upload.delete({ where: { id } });
     await tx.topic.update({ where: { id: topicId }, data: changed });
     await record(tx, viewer, topicId, "file_removed", { name });
   });
   await remove(key);
+  if (resubmitted) await tellMentor(teamId, "resubmitted a topic");
 }
 
 // The team, its mentor and the department admin read every file.

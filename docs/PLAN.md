@@ -25,11 +25,11 @@ Sources: `Project Hub — PRD & Technical Design.md` and `Decision Docs/`. Decis
 - Stopping the topic form overrides approved extensions. The form deadline does not apply to the signed form or GitHub link.
 - Chat polls every 4 seconds (the PRD's fallback) until Supabase Realtime keys exist.
 - A cycle is a batch ("Third year 2027-28"); a department can have several open. Admins and mentors switch between them.
-- Mentor capacity is per batch. Domains and divisions are shared by a department's batches.
+- Mentor capacity is per batch. Domains and the branch and division table are per batch.
 - Students are in one batch at a time. The admin promotes a whole batch into another, which closes the first. Students and mentors can read earlier batches but not change them.
 - After the formation deadline students cannot create, join, leave, invite or lock. The admin approves or creates teams.
 - A leader whose team was locked without domains (approved or admin-made) may still choose them once.
-- Domains and divisions are per department; minimum domains is per cycle.
+- Domains, divisions and minimum domains are per cycle; a new batch copies the domains and mentor expertise of the one on screen.
 - Evaluation choices (category, project type, domain, grade, nature) are suggestions taken from the old site; other wording is accepted.
 - Final Review follows Review 2 and is marked the same way. Its categories start as a copy of Review 2's.
 - A submitted review stays editable until the mentor completes it. The mentor can also comment without sending it back.
@@ -44,8 +44,8 @@ Change any of these before the milestone that uses it.
 | # | Issue | Default |
 |---|---|---|
 | 1 | No minimum team size | Incomplete = under 3 members or unlocked at the deadline |
-| 2 | "Branch" vs department: teams cannot cross departments | Branch = department |
-| 3 | Divisions and roll number format not defined | Admin keeps a division list; roll number unique per cycle |
+| 2 | "Branch" vs department: teams cannot cross departments | A batch holds several branches, run by one admin; a student picks branch and division |
+| 3 | Divisions and roll number format not defined | Admin ticks divisions per branch in each batch; roll number unique per cycle |
 | 4 | Group ID format ("IT10") | Department code + sequence, assigned at lock |
 | 5 | Mentor accepting a second-choice team while first-choice ones are pending | Allowed |
 | 6 | Fewer published mentors than N | Ranking cannot open until published >= N |
@@ -177,4 +177,11 @@ R2, Queues, Redis, FCM and monitoring arrive with the milestone that first needs
   - Files: `src/modules/auth/guard.ts`, `src/modules/workflow/cycle.ts`, `src/components/batch-switcher.tsx`.
   - Checks: batches stay separate; promotion keeps old teams, marks and roll numbers; a closed batch cannot be written.
 
-v2.0 (old data import, dashboards) is not scheduled. CSV export and the rest of `docs/OLD_SITE_GAPS.md` are built.
+v2.0 (old data import) is not scheduled. CSV export and the rest of `docs/OLD_SITE_GAPS.md` are built.
+
+Added later, all admin only:
+
+- **CSV import** of students and mentors into a batch (`src/modules/users/import.ts`), with a forced password change at first login.
+- **Users table** with editing of batch and role (`src/app/(app)/admin/users/`).
+- **Marks report**, one CSV row per student (`src/modules/reviews/report.ts`).
+- **Analytics** page for the batch (`src/modules/analytics.ts`).

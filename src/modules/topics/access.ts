@@ -1,6 +1,8 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { studentRequests } from "@/modules/allocation/engine";
 import { HttpError, type Viewer } from "@/modules/auth/guard";
+import { notify } from "@/modules/notifications";
 import { isMentor } from "@/modules/users/roles";
 
 // The one check behind every topic, file and chat route: a member of this team, the mentor who accepted it,
@@ -15,11 +17,12 @@ export async function teamAccess({ user, scope }: Viewer, teamId: string, tx: Pr
     (await tx.team.findFirst({
       where: { id: teamId, departmentId: scope.departmentId, ...where },
       include: {
-        cycle: { select: { active: true } },
+        cycle: { select: { active: true, resultsHeldSince: true } },
         requests: { where: { status: "accepted" }, include: { mentor: { select: { name: true } } } },
       },
     }));
   if (!team) throw new HttpError(404, "Team not found");
+  if (user.role === "student") team.requests = studentRequests(team.cycle, team.requests);
   if (!team.requests.length) throw new HttpError(409, "Your team has no mentor yet");
   return team;
 }
@@ -38,3 +41,13 @@ export const withTeam = <T>(viewer: Viewer, teamId: string, run: (tx: Prisma.Tra
     assertCurrent(team);
     return run(tx, team);
   });
+
+// Tells the mentor that a topic is waiting for them. Call after the change has committed.
+export async function tellMentor(teamId: string, what: string) {
+  const team = await db.team.findUnique({
+    where: { id: teamId },
+    select: { code: true, requests: { where: { status: "accepted" }, select: { mentorId: true } } },
+  });
+  if (!team) return;
+  await notify(team.requests.map((r) => r.mentorId), `Team ${team.code} ${what}`, { link: `/mentor/teams/${teamId}`, push: true });
+}

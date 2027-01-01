@@ -68,6 +68,7 @@ describe("reviews", () => {
     expect((await call(entry, member, on(1, { userId: leader.id, text: "x" }))).status).toBe(403);
     expect((await call(entry, mentor, on(1, { userId: leader.id, text: "x" }))).status).toBe(403);
     expect((await call(submit, leader, on(1, { completion: 60 }))).body.error).toContain("Every member");
+    expect((await call(entry, member, on(1, { userId: member.id, text: "word ".repeat(251) }))).status).toBe(400);
     expect((await call(entry, member, on(1, { userId: member.id, text: "Tested it" }))).status).toBe(200);
     expect((await call(submit, member, on(1, { completion: 60 }))).status).toBe(403);
     expect((await call(submit, leader, on(1))).status).toBe(400);
@@ -82,6 +83,10 @@ describe("reviews", () => {
     expect((await call(reject, mentor, on(1, { reason: "More detail" }))).status).toBe(200);
     expect((await call(evaluate, mentor, on(1, marksFor(1)))).status).toBe(409);
     expect((await call(submit, leader, on(1, { completion: 65 }))).status).toBe(200);
+    // Resubmitted, the mentor still has what they asked for.
+    const resubmitted = await reviewPage(await viewerOf(mentor), teamId);
+    expect(resubmitted.reviews[0].sentBack.map((r) => r.reason)).toEqual(["More detail"]);
+    expect(resubmitted.reviews[1].sentBack).toEqual([]);
     expect((await call(evaluate, mentor, on(1, marksFor(6)))).status).toBe(400); // over a maximum of 5
     expect((await call(evaluate, mentor, on(1, { ...marksFor(4), marks: ["1"] }))).status).toBe(409);
     expect((await call(evaluate, mentor, on(1, marksFor(4)))).status).toBe(200);

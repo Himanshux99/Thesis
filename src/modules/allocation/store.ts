@@ -1,6 +1,6 @@
 import type { Cycle, Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
-import { announce } from "@/modules/notifications/allocation";
+import { announce, releaseResults } from "@/modules/notifications/allocation";
 import { settle, type Request, type State, type Status } from "./engine";
 
 export type Tx = Prisma.TransactionClient;
@@ -78,7 +78,8 @@ export async function advanceExpired(scope: { cycleId: string; departmentId: str
     db.round.findMany({ where: { cycleId: scope.cycleId, deadline: { lt: now }, cycle: { active: true } }, select: { number: true } }),
     db.allocationRequest.groupBy({ by: ["round"], where: { cycleId: scope.cycleId, status: "pending" } }),
   ]);
-  if (!waiting.some((w) => closed.some((r) => r.number === w.round))) return;
+  // With nothing to expire, the last round may still have just ended.
+  if (!waiting.some((w) => closed.some((r) => r.number === w.round))) return releaseResults(scope.cycleId);
   const moved = await withCycle(scope.cycleId, async (tx, cycle) => {
     // A closed batch stands still.
     if (!cycle.active || !cycle.allocationStartedAt) return [];

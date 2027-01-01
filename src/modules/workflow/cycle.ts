@@ -4,22 +4,33 @@ import { fromInput } from "@/lib/time";
 import { audit, withCycle } from "@/modules/allocation/store";
 import { HttpError, isUniqueViolation, type Viewer } from "@/modules/auth/guard";
 import { markingOf, type Category } from "@/modules/reviews/marking";
+import { divisionsOf, type Divisions } from "./divisions";
 
 export const listCycles = ({ scope }: Viewer) =>
   db.cycle.findMany({ where: { departmentId: scope.departmentId }, orderBy: { name: "desc" } });
 
 export const listDomains = ({ scope }: Viewer) =>
-  db.domain.findMany({ where: { departmentId: scope.departmentId }, include: { _count: { select: { teams: true } } }, orderBy: { name: "asc" } });
+  db.domain.findMany({ where: { cycleId: scope.cycleId }, include: { _count: { select: { teams: true } } }, orderBy: { name: "asc" } });
 
-export const listDivisions = ({ scope }: Viewer) =>
-  db.division.findMany({ where: { departmentId: scope.departmentId }, orderBy: { name: "asc" } });
+export const getDivisions = async ({ scope }: Viewer) =>
+  divisionsOf(await db.cycle.findFirst({ where: { id: scope.cycleId, departmentId: scope.departmentId }, select: { divisions: true } }));
+
+export async function saveDivisions({ user, scope }: Viewer, divisions: Divisions) {
+  await withCycle(scope.cycleId, async (tx, cycle) => {
+    await tx.cycle.update({ where: { id: cycle.id }, data: { divisions } });
+    await audit(tx, cycle.id, user.id, "divisions.saved", { before: divisionsOf(cycle), after: divisions });
+  });
+}
 
 // Starts another batch beside the open ones, with the settings of the one on screen.
 export async function createCycle({ user, scope }: Viewer, name: string) {
   const { departmentId } = scope;
   try {
     await db.$transaction(async (tx) => {
-      const last = await tx.cycle.findFirst({ where: { id: scope.cycleId, departmentId } });
+      const last = await tx.cycle.findFirst({
+        where: { id: scope.cycleId, departmentId },
+        include: { domains: { include: { mentors: { select: { id: true } } } } },
+      });
       const cycle = await tx.cycle.create({
         data: {
           departmentId,
@@ -28,6 +39,8 @@ export async function createCycle({ user, scope }: Viewer, name: string) {
           mentorCapacity: last?.mentorCapacity,
           minDomains: last?.minDomains,
           marking: (last?.marking as Prisma.InputJsonValue | null) ?? undefined,
+          divisions: (last?.divisions as Prisma.InputJsonValue | null) ?? undefined,
+          domains: { create: last?.domains.map((d) => ({ name: d.name, active: d.active, mentors: { connect: d.mentors } })) },
         },
       });
       await audit(tx, cycle.id, user.id, "cycle.created", { name, copiedFrom: last?.name ?? null });
@@ -62,13 +75,13 @@ export async function promote({ user, scope }: Viewer, from: string, to: string)
       // Also locks the row, so nothing changes in the batch while its students move.
       await tx.cycle.update({ where: { id: from }, data: { active: false, updatedAt: new Date() } });
       const where = { cycleId: from, role: "student" as const };
-      const students = await tx.user.findMany({ where, select: { id: true, division: true, rollNumber: true } });
+      const students = await tx.user.findMany({ where, select: { id: true, branch: true, division: true, rollNumber: true } });
       if (!students.length) throw new HttpError(409, "That batch has no students to promote");
       const ids = students.map((s) => s.id);
       // Promoting someone back makes that batch current again, so its old snapshot goes.
       await tx.pastEnrollment.deleteMany({ where: { userId: { in: ids }, cycleId: { in: [from, to] } } });
       await tx.pastEnrollment.createMany({
-        data: students.map(({ id, division, rollNumber }) => ({ userId: id, cycleId: from, division, rollNumber })),
+        data: students.map(({ id, ...details }) => ({ userId: id, cycleId: from, ...details })),
       });
       await tx.user.updateMany({ where, data: { cycleId: to } });
       await audit(tx, from, user.id, "cycle.promoted", { to: target.name, students: ids.length });
@@ -89,7 +102,7 @@ export async function saveCycleSettings({ user, scope }: Viewer, input: { format
     if (formationDeadline && minute(formationDeadline) !== minute(cycle.formationDeadline) && formationDeadline <= new Date()) {
       throw new HttpError(400, "A new deadline must be in the future");
     }
-    const domains = await tx.domain.count({ where: { departmentId: scope.departmentId, active: true } });
+    const domains = await tx.domain.count({ where: { cycleId: cycle.id, active: true } });
     if (input.minDomains !== cycle.minDomains && input.minDomains > domains) {
       throw new HttpError(400, "Add at least that many domains first");
     }
@@ -101,41 +114,41 @@ export async function saveCycleSettings({ user, scope }: Viewer, input: { format
   });
 }
 
-type ListChange = { list: "domain" | "division"; action: "add" | "remove" | "rename" | "activate" | "deactivate"; value: string; name?: string };
+type ListChange = { action: "add" | "remove" | "rename" | "activate" | "deactivate"; value: string; name?: string };
 
-// Taking a domain out of use must leave enough for the strictest open batch.
-async function assertSpare(tx: Prisma.TransactionClient, departmentId: string) {
-  const cycle = await tx.cycle.findFirst({ where: { departmentId, active: true }, orderBy: { minDomains: "desc" } });
-  if (cycle && (await tx.domain.count({ where: { departmentId, active: true } })) <= cycle.minDomains) {
+// Taking a domain out of use must leave enough for its batch.
+async function assertSpare(tx: Prisma.TransactionClient, cycleId: string) {
+  const cycle = await tx.cycle.findUniqueOrThrow({ where: { id: cycleId } });
+  if ((await tx.domain.count({ where: { cycleId, active: true } })) <= cycle.minDomains) {
     throw new HttpError(409, "Lower the domain minimum first");
   }
 }
 
-// Except for an addition, `value` is a domain's id or a division's name.
-export async function changeList({ user, scope }: Viewer, { list, action, value, name }: ListChange) {
-  const { departmentId } = scope;
+// Except for an addition, `value` is a domain's id.
+export async function changeList({ user, scope }: Viewer, { action, value, name }: ListChange) {
+  const { cycleId } = scope;
   try {
     await db.$transaction(async (tx) => {
-      if (list === "division" && action !== "add" && action !== "remove") throw new HttpError(400, "Invalid request");
-      if (list === "domain" && action === "add") await tx.domain.create({ data: { departmentId, name: value } });
-      else if (list === "domain" && action !== "remove") {
-        const domain = await tx.domain.findFirst({ where: { id: value, departmentId } });
+      if (action === "add") {
+        // Commas separate several domains; ones already listed are skipped.
+        const names = value.split(",").map((part) => part.trim()).filter(Boolean);
+        if (!names.length || names.some((part) => part.length > 100)) throw new HttpError(400, "Each domain needs 1 to 100 characters");
+        const { count } = await tx.domain.createMany({ data: names.map((part) => ({ cycleId, name: part })), skipDuplicates: true });
+        if (!count) throw new HttpError(409, "Already on the list");
+      } else if (action !== "remove") {
+        const domain = await tx.domain.findFirst({ where: { id: value, cycleId } });
         if (!domain) throw new HttpError(404, "Domain not found");
         if (action === "rename" && !name) throw new HttpError(400, "Enter the new name");
-        if (action === "deactivate" && domain.active) await assertSpare(tx, departmentId);
+        if (action === "deactivate" && domain.active) await assertSpare(tx, cycleId);
         await tx.domain.update({ where: { id: value }, data: action === "rename" ? { name } : { active: action === "activate" } });
-      } else if (list === "domain") {
-        const domain = await tx.domain.findFirst({ where: { id: value, departmentId }, include: { _count: { select: { teams: true } } } });
+      } else {
+        const domain = await tx.domain.findFirst({ where: { id: value, cycleId }, include: { _count: { select: { teams: true } } } });
         if (!domain) throw new HttpError(404, "Domain not found");
         if (domain._count.teams) throw new HttpError(409, "Teams have chosen this domain");
-        if (domain.active) await assertSpare(tx, departmentId);
+        if (domain.active) await assertSpare(tx, cycleId);
         await tx.domain.delete({ where: { id: value } });
-      } else if (action === "add") await tx.division.create({ data: { departmentId, name: value.toUpperCase() } });
-      else {
-        const { count } = await tx.division.deleteMany({ where: { departmentId, name: value } });
-        if (!count) throw new HttpError(404, "Division not found");
       }
-      await audit(tx, scope.cycleId, user.id, `${list}.${action}`, { value, ...(name && { name }) });
+      await audit(tx, scope.cycleId, user.id, `domain.${action}`, { value, ...(name && { name }) });
     });
   } catch (error) {
     if (isUniqueViolation(error)) throw new HttpError(409, "Already on the list");

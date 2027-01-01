@@ -10,8 +10,8 @@ it("the admin sets a mentor's expertise, only from their own department's domain
   const other = await createWorld();
   const admin = await w.addAdmin();
   const [mentor] = w.mentors;
-  const web = await db.domain.create({ data: { departmentId: w.department.id, name: "Web" } });
-  const foreign = await db.domain.create({ data: { departmentId: other.department.id, name: "Web" } });
+  const web = await db.domain.create({ data: { cycleId: w.cycle.id, name: "Web" } });
+  const foreign = await db.domain.create({ data: { cycleId: other.cycle.id, name: "Web" } });
   const set = (user: typeof admin, id: string, domainIds?: string[]) => call(manageUser, user, { action: "expertise", domainIds }, id);
   const listed = async () => (await listMentors({ scope: { cycleId: w.cycle.id, departmentId: w.department.id } } as never))[0].domains;
 

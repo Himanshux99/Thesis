@@ -49,16 +49,16 @@ const cycle = await db.cycle.findFirstOrThrow({ where: { departmentId, active: t
 
 const domainIds = new Map<string, string>();
 for (const name of [BIG_DATA, IMAGE, AI, WEB, SECURITY, AR, IOT]) {
-  const domain = await db.domain.upsert({ where: { departmentId_name: { departmentId, name } }, update: {}, create: { departmentId, name } });
+  const domain = await db.domain.upsert({ where: { cycleId_name: { cycleId: cycle.id, name } }, update: {}, create: { cycleId: cycle.id, name } });
   domainIds.set(name, domain.id);
 }
 
 for (const [name, domains] of faculty) {
   const email = emailFor(name);
-  let user = await db.user.findUnique({ where: { email }, include: { expertise: true } });
+  let user = await db.user.findUnique({ where: { email }, include: { expertise: { where: { cycleId: cycle.id } } } });
   if (!user) {
     await createUser({ role: "mentor", email, name, password, departmentId });
-    user = await db.user.findUniqueOrThrow({ where: { email }, include: { expertise: true } });
+    user = await db.user.findUniqueOrThrow({ where: { email }, include: { expertise: { where: { cycleId: cycle.id } } } });
     console.log(`created ${email}`);
   }
   if (!user.expertise.length) {

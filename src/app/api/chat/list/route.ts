@@ -4,6 +4,6 @@ import { listMessages } from "@/modules/chat";
 import { id } from "@/modules/topics/schema";
 
 export const POST = (request: Request) =>
-  handle(request, ["student", "mentor", "super_admin"], z.strictObject({ teamId: id, thread: z.string().max(120).default("") }), async (viewer, { teamId, thread }) => ({
-    data: { messages: await listMessages(viewer, teamId, thread) },
+  handle(request, ["student", "mentor", "super_admin"], z.strictObject({ teamId: id, since: z.iso.datetime().optional() }), async (viewer, { teamId, since }) => ({
+    data: { messages: await listMessages(viewer, teamId, since) },
   }), { reads: true });

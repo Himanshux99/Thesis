@@ -3,6 +3,9 @@ import { POST as addTopic } from "@/app/api/topics/route";
 import { POST as editTopic } from "@/app/api/topics/[id]/route";
 import { POST as decide } from "@/app/api/topics/[id]/decision/route";
 import { POST as github } from "@/app/api/topics/github/route";
+import { POST as saveDraft } from "@/app/api/topics/drafts/route";
+import { POST as removeDraft } from "@/app/api/topics/drafts/[id]/remove/route";
+import { topicPage } from "@/modules/topics";
 import { POST as askExtension } from "@/app/api/topics/extension/route";
 import { POST as startUpload } from "@/app/api/files/route";
 import { GET as download, POST as finishUpload } from "@/app/api/files/[id]/route";
@@ -52,6 +55,18 @@ const get = async (who: User, id: string) => {
 };
 
 describe("topics", () => {
+  it("keeps a scheduled form closed until its start time", async () => {
+    const t = await setup();
+    const later = (startsAt: string, deadline = "") => call(topicForm, t.admin, { open: "later", startsAt, deadline });
+    expect((await later("")).status).toBe(400);
+    expect((await later(inDays(-1))).status).toBe(400);
+    expect((await later(inDays(2), inDays(1))).status).toBe(400);
+    expect((await later(inDays(1))).status).toBe(200);
+    expect((await add(t.leader, t.teamId, "Early")).status).toBe(409);
+    await db.formWindow.updateMany({ where: { cycleId: t.cycle.id }, data: { startsAt: new Date(Date.now() - 1000) } });
+    expect((await add(t.leader, t.teamId, "On time")).status).toBe(201);
+  });
+
   it("needs a started form and a mentor; edits are logged; the mentor approves exactly one", async () => {
     const t = await setup();
     expect((await add(t.leader, t.teamId, "Early")).status).toBe(409); // not started
@@ -63,20 +78,43 @@ describe("topics", () => {
     const bad = { teamId: t.teamId, title: "x", description: "d", links: "javascript:alert(1)" };
     expect((await call(addTopic, t.leader, bad)).status).toBe(400);
 
-    const a = (await add(t.member, t.teamId, "A")).body.id;
+    const half = { teamId: t.teamId, title: "", description: "half", links: "htt" };
+    expect((await call(saveDraft, t.outsider, half)).status).toBe(404);
+    expect((await call(saveDraft, t.leader, { teamId: t.teamId, title: "", description: "" })).status).toBe(400);
+    const draftId = (await call(saveDraft, t.leader, half)).body.id;
+    expect((await call(saveDraft, t.member, { ...half, id: draftId, title: "A" })).status).toBe(200);
+    const extra = (await call(saveDraft, t.leader, half)).body.id;
+    const drafts = async (who: User) => (await topicPage({ user: await db.user.findUniqueOrThrow({ where: { id: who.id } }), scope: { cycleId: t.cycle.id, departmentId: t.department.id }, readOnly: false } as never, t.teamId)).drafts.length;
+    expect(await drafts(t.member)).toBe(2);
+    expect(await drafts(t.mentor)).toBe(0);
+    expect(await db.notification.count({ where: { userId: t.mentor.id } })).toBe(0);
+    expect((await call(removeDraft, t.outsider, {}, extra)).status).toBe(404);
+    expect((await call(removeDraft, t.member, {}, extra)).status).toBe(200);
+
+    const submit = { teamId: t.teamId, draftId, title: "A", description: "d" };
+    const a = (await call(addTopic, t.member, submit)).body.id;
+    expect((await call(addTopic, t.leader, submit)).status).toBe(409);
+    expect(await drafts(t.member)).toBe(0);
     const b = (await add(t.leader, t.teamId, "B")).body.id;
     const c = (await add(t.leader, t.teamId, "C")).body.id;
 
     expect((await judge(t.other, a, "approve")).status).toBe(404); // only a pending request
     expect((await judge(t.leader, a, "approve")).status).toBe(403);
+    expect((await judge(t.mentor, a, "changes")).status).toBe(400); // must say what to change
+    expect((await call(decide, t.mentor, { decision: "changes", version: 1, feedback: "   " }, a)).status).toBe(400);
     expect((await call(decide, t.mentor, { decision: "changes", version: 1, feedback: "Narrow it" }, a)).status).toBe(200);
     const edit = { title: "A2", description: "narrower", links: "https://example.com/x" };
     expect((await call(editTopic, t.outsider, edit, a)).status).toBe(404);
     expect((await call(editTopic, t.leader, edit, a)).status).toBe(200);
     expect(await db.topic.findUnique({ where: { id: a } })).toMatchObject({ status: "pending", version: 2, links: ["https://example.com/x"] });
+    const heard = async (who: User) => (await db.notification.findMany({ where: { userId: who.id } })).map((n) => n.text.replace(/^Team \S+ /, "")).sort();
+    expect(await heard(t.mentor)).toEqual(["added a topic", "added a topic", "added a topic", "resubmitted a topic"]);
+    expect(await heard(t.member)).toContain("Topic form is open");
+    expect(await heard(t.outsider)).not.toContain("Topic form is open"); // no mentor yet
     expect((await judge(t.mentor, a, "approve", 1)).status).toBe(409); // changed since the mentor read it
 
-    expect((await judge(t.mentor, c, "reject")).status).toBe(200);
+    expect((await judge(t.mentor, c, "reject")).status).toBe(400); // must say why
+    expect((await call(decide, t.mentor, { decision: "reject", version: 1, feedback: "Out of scope" }, c)).status).toBe(200);
     expect((await call(editTopic, t.leader, edit, c)).status).toBe(409);
 
     const link = { teamId: t.teamId, url: "https://github.com/acme/hub" };
@@ -87,13 +125,32 @@ describe("topics", () => {
     expect((await add(t.leader, t.teamId, "Late")).status).toBe(409);
 
     expect((await call(github, t.outsider, link)).status).toBe(404);
-    expect((await call(github, t.member, { ...link, url: "https://evil.example/x" })).status).toBe(400);
+    const wrong = await call(github, t.member, { ...link, url: "https://evil.example/x" });
+    expect(wrong.status).toBe(400);
+    expect(JSON.stringify(wrong)).toContain("Enter your repository link");
     expect((await call(github, t.member, link)).status).toBe(200);
 
     const log = await db.topicEvent.findMany({ where: { topicId: a }, orderBy: { createdAt: "asc" } });
     expect(log.slice(0, 3).map((e) => e.action)).toEqual(["created", "changes_requested", "edited"]);
     expect(log[2].data).toMatchObject({ before: { title: "A" }, after: { title: "A2" } });
     expect(await db.auditLog.count({ where: { cycleId: t.cycle.id, action: "topic.edited" } })).toBe(1);
+  }, 300_000);
+
+  it("lets only the mentor undo an approval, until a review is submitted", async () => {
+    const t = await setup();
+    await open(t.admin);
+    const a = (await add(t.leader, t.teamId, "A")).body.id;
+    const b = (await add(t.leader, t.teamId, "B")).body.id;
+    expect((await judge(t.mentor, a, "undo")).status).toBe(409); // nothing approved
+    expect((await judge(t.mentor, a, "approve")).status).toBe(200);
+    await db.upload.create({ data: { teamId: t.teamId, key: `${t.teamId}/signed`, name: "form.pdf", type: PDF, size: 4, ready: true } });
+    expect((await judge(t.leader, a, "undo")).status).toBe(403);
+    expect((await judge(t.other, a, "undo")).status).toBe(404);
+    expect((await judge(t.mentor, a, "undo")).status).toBe(200);
+    expect(await db.upload.count({ where: { teamId: t.teamId, project: false } })).toBe(0);
+    expect((await judge(t.mentor, b, "approve")).status).toBe(200);
+    await db.review.create({ data: { teamId: t.teamId, number: 1, status: "submitted" } });
+    expect((await judge(t.mentor, b, "undo")).status).toBe(409);
   }, 300_000);
 
   it("locks at the deadline; an approved extension reopens it for that team only", async () => {
@@ -169,7 +226,9 @@ describe("files and chat", () => {
     expect((await get(t.admin, first.id)).status).toBe(302);
 
     expect((await call(removeFile, t.outsider, {}, first.id)).status).toBe(404);
+    await db.topic.update({ where: { id: topicId }, data: { status: "changes_requested" } });
     expect((await call(removeFile, t.member, {}, first.id)).status).toBe(200);
+    expect(await db.notification.count({ where: { userId: t.mentor.id, text: { endsWith: "resubmitted a topic" } } })).toBe(1);
     expect(storage.objects.size).toBe(0);
 
     // The signed form: leader only, one at a time, readable by the department admin.
@@ -202,5 +261,12 @@ describe("files and chat", () => {
     expect((await call(sendChat, null, message)).status).toBe(401);
     const { body } = await call(listChat, t.mentor, { teamId: t.teamId });
     expect(body.messages.map((m: { body: string; mine: boolean }) => [m.body, m.mine])).toEqual([["Hello", false], ["Hi", true]]);
+
+    // A poll asks only for what is new, plus a short overlap.
+    await db.message.updateMany({ where: { teamId: t.teamId, body: "Hello" }, data: { createdAt: new Date(Date.now() - 60_000) } });
+    const poll = { teamId: t.teamId, since: body.messages[1].createdAt };
+    const newer = await call(listChat, t.mentor, poll);
+    expect(newer.body.messages.map((m: { body: string }) => m.body)).toEqual(["Hi"]);
+    expect((await call(listChat, t.outsider, poll)).status).toBe(404);
   });
 });

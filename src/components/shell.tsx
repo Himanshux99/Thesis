@@ -1,57 +1,77 @@
 import { LockIcon } from "@/components/icons/lock";
 import Link from "next/link";
-import { Fragment } from "react";
+import { Fragment, Suspense } from "react";
 import { hasRole, type Viewer } from "@/modules/auth/guard";
 import { unreadCount } from "@/modules/notifications";
+import { acceptedTeams } from "@/modules/allocation";
+import { Initials } from "./blocks";
 import { BatchSwitcher } from "./batch-switcher";
-import { Frame } from "./frame";
+import { Frame, Page } from "./frame";
 import { LogOut } from "./log-out";
-import { Nav } from "./nav";
+import { Badge, Nav } from "./nav";
 
-const ADMIN_LINKS = [
-  ["/admin", "Teams"],
-  ["/admin/mentors", "Mentors"],
-  ["/admin/timeline", "Forms & timeline"],
-  ["/admin/cycle", "Batches"],
-  ["/admin/users", "Users"],
-  ["/admin/students", "Unteamed"],
-  ["/admin/marks", "Marks"],
+const ADMIN_LINKS: [string, string[][]][] = [
+  ["Allocation", [["/admin", "Teams"], ["/admin/mentors", "Mentors"], ["/admin/timeline", "Forms & timeline"]]],
+  ["Setup", [["/admin/cycle", "Batches"], ["/admin/batch", "Batch setup"], ["/admin/users", "Users"], ["/admin/students", "Unteamed"]]],
+  ["Results", [["/admin/marks", "Marks"], ["/admin/analytics", "Analytics"], ["/notifications", "Notifications"]]],
 ];
 const HOME = { student: "Home", mentor: "My teams" };
+const STUDENT_LINKS = [["/student/topics", "Topics"], ["/student/reviews", "Reviews"]];
 
-export function Shell({
-  viewer,
-  title,
-  back,
-  children,
-}: {
-  viewer: Viewer;
-  title: React.ReactNode;
-  back?: { href: string; label: string };
-  children: React.ReactNode;
-}) {
+export function Sidebar({ viewer, children }: { viewer: Viewer; children: React.ReactNode }) {
   const { user } = viewer;
   // Not awaited: the badge streams in, and the page does not wait for it.
   const unread = unreadCount(user.id);
-  const links =
+  const teams = hasRole(user, "mentor") ? acceptedTeams(viewer) : undefined;
+  const groups: [string, string[][]][] =
     user.role === "super_admin"
-      ? [...ADMIN_LINKS, ...(hasRole(user, "mentor") ? [["/mentor", "Mentoring"]] : [])]
-      : [[`/${user.role}`, HOME[user.role]]];
+      ? ADMIN_LINKS.map(([title, links]) => [title, title === "Allocation" && hasRole(user, "mentor") ? [...links, ["/mentor", "Mentoring"]] : links])
+      : [["Overview", [[`/${user.role}`, HOME[user.role]], ...(user.role === "student" ? STUDENT_LINKS : []), ["/notifications", "Notifications"]]]];
   return (
     <Frame
-      title={title}
-      back={back}
-      nav={<Nav links={[...links, ["/notifications", "Notifications"]]} unread={unread} />}
+      nav={<Nav groups={groups} unread={unread} teams={teams} />}
+      badge={
+        <Suspense fallback={null}>
+          <Badge count={unread} />
+        </Suspense>
+      }
       account={
         <>
           {viewer.batches.length > 1 && <BatchSwitcher batches={viewer.batches} value={viewer.scope.cycleId} />}
-          <Link href="/account" title="Your account" className="max-w-32 truncate text-sm font-medium underline underline-offset-4 md:max-w-none md:px-1">
-            {user.name}
+          <Link href="/account" title="Your account" className="flex min-w-0 items-center gap-2.5 rounded-lg bg-card p-2 text-sm leading-tight font-medium shadow-soft hover:bg-white">
+            <Initials name={user.name} />
+            <span className="min-w-0">
+              <span className="block truncate">{user.name}</span>
+              <span className="block text-[13px] font-normal text-muted-foreground">Your account</span>
+            </span>
           </Link>
           <LogOut />
         </>
       }
     >
+      {children}
+    </Frame>
+  );
+}
+
+// One page's content, beside the sidebar.
+export function Shell({
+  viewer,
+  title,
+  back,
+  subtitle,
+  actions,
+  children,
+}: {
+  viewer: Viewer;
+  subtitle?: React.ReactNode;
+  actions?: React.ReactNode;
+  title: React.ReactNode;
+  back?: { href: string; label: string };
+  children: React.ReactNode;
+}) {
+  return (
+    <Page title={title} back={back} subtitle={subtitle} actions={actions}>
       <span hidden data-batch={viewer.scope.cycleId} />
       {viewer.readOnly && (
         <p className="flex items-center gap-2 rounded-lg bg-warning/10 px-4 py-3 text-sm font-medium text-warning">
@@ -61,6 +81,6 @@ export function Shell({
       )}
       {/* Remounted per batch, so no form keeps what was typed for another. */}
       <Fragment key={viewer.scope.cycleId}>{children}</Fragment>
-    </Frame>
+    </Page>
   );
 }

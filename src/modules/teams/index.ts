@@ -1,5 +1,6 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { studentRequests } from "@/modules/allocation/engine";
 import { audit, withCycle } from "@/modules/allocation/store";
 import { HttpError, isUniqueViolation, type Viewer } from "@/modules/auth/guard";
 import { notify, notifyTeam } from "@/modules/notifications";
@@ -27,14 +28,15 @@ export async function findTeam({ user, scope }: Viewer) {
   const team = await db.team.findFirst({
     where: { ...scope, members: { some: { userId: user.id } } },
     include: {
-      members: { include: { user: { select: { id: true, name: true, email: true, division: true, rollNumber: true, past: pastIn(scope.cycleId) } } } },
+      members: { include: { user: { select: { id: true, name: true, email: true, branch: true, division: true, rollNumber: true, past: pastIn(scope.cycleId) } } } },
       requests: { include: { mentor: { select: { name: true } } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
       preferences: { orderBy: { rank: "asc" } },
       invites: { orderBy: { email: "asc" } },
       domains: { orderBy: { name: "asc" } },
+      cycle: { select: { active: true, resultsHeldSince: true } },
     },
   });
-  return team && { ...team, members: membersAsOf(team.members) };
+  return team && { ...team, members: membersAsOf(team.members), requests: studentRequests(team.cycle, team.requests) };
 }
 
 const alreadyInTeam = () => new HttpError(409, "You are already in a team");
@@ -130,7 +132,7 @@ export async function saveDomains(viewer: Viewer, domainIds: string[]) {
     if (now.lockedAt && ids.length < minDomains) throw new HttpError(409, `Choose at least ${minDomains} domains`);
     // A domain deactivated after the team chose it may stay chosen.
     const usable = { OR: [{ active: true }, { id: { in: now.domains.map((d) => d.id) } }] };
-    const known = await tx.domain.count({ where: { id: { in: ids }, departmentId: viewer.scope.departmentId, ...usable } });
+    const known = await tx.domain.count({ where: { id: { in: ids }, cycleId: now.cycleId, ...usable } });
     if (known !== ids.length) throw new HttpError(404, "Domain not found");
     await tx.team.update({ where: { id: team.id }, data: { domains: { set: ids.map((id) => ({ id })) } } });
   });
@@ -170,24 +172,25 @@ export async function deleteTeam(viewer: Viewer) {
   await whileUnlocked(team.id, (tx) => tx.team.delete({ where: { id: team.id } }));
 }
 
-// Students of the leader's department who are not in a team, by name, email or roll number.
-export async function searchStudents(viewer: Viewer, query: string) {
+// Other students of the leader's batch by name, email or roll number, saying who already has a team.
+export async function searchStudents(viewer: Viewer, query: string, more = false) {
   await getLedTeam(viewer);
   const { scope } = viewer;
   const contains = { contains: query.trim(), mode: "insensitive" as const };
-  return db.user.findMany({
+  const students = await db.user.findMany({
     where: {
+      id: { not: viewer.user.id },
       role: "student",
       departmentId: scope.departmentId,
       cycleId: scope.cycleId,
       disabledAt: null,
-      memberships: { none: { cycleId: scope.cycleId } },
       OR: [{ name: contains }, { email: contains }, { rollNumber: contains }],
     },
-    select: { name: true, email: true, rollNumber: true },
+    select: { name: true, email: true, rollNumber: true, memberships: { where: { cycleId: scope.cycleId }, select: { teamId: true } } },
     orderBy: { name: "asc" },
-    take: 5,
+    take: more ? 10 : 5,
   });
+  return students.map(({ memberships, ...student }) => ({ ...student, inTeam: memberships.length > 0 }));
 }
 
 export async function invite(viewer: Viewer, email: string) {

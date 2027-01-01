@@ -1,3 +1,4 @@
+import { toCsv } from "@/lib/csv";
 import { db } from "@/lib/db";
 import type { Viewer } from "@/modules/auth/guard";
 import { adminOverview } from "@/modules/allocation/admin";
@@ -14,12 +15,12 @@ export async function mentorOverview(viewer: Viewer) {
     adminOverview(viewer),
     db.user.findMany({
       where: { departmentId: scope.departmentId },
-      select: { id: true, email: true, expertise: { select: { name: true }, orderBy: { name: "asc" } } },
+      select: { id: true, email: true, expertise: { where: { cycleId: scope.cycleId }, select: { name: true }, orderBy: { name: "asc" } } },
     }),
     db.team.findMany({
       where: scope,
       include: {
-        members: { include: { user: { select: { id: true, name: true, email: true, rollNumber: true, division: true, past: pastIn(scope.cycleId) } } } },
+        members: { include: { user: { select: { id: true, name: true, email: true, rollNumber: true, branch: true, division: true, past: pastIn(scope.cycleId) } } } },
         requests: { where: { status: "accepted" }, select: { mentorId: true, mentor: { select: { name: true } } } },
         topics: { select: { title: true, status: true }, orderBy: { createdAt: "desc" } },
         reviews: { select: { number: true, status: true, completion: true } },
@@ -66,9 +67,6 @@ export async function mentorOverview(viewer: Viewer) {
 
 export type Overview = Awaited<ReturnType<typeof mentorOverview>>;
 
-// Students type the names and titles, so a cell must not start a spreadsheet formula.
-const cell = (value: string) => `"${(/^[=+\-@\t\r]/.test(value) ? `'${value}` : value).replaceAll('"', '""')}"`;
-
 export function overviewCsv({ mentors, unmatched }: Overview) {
   const header = ["Mentor", "Mentor email", "Domains", "Group ID", "Team code", "Leader", "Members", "Member count", "Topic status", "Topic title", ...REVIEWS.map(reviewName)];
   const row = (mentor: string[], team?: Overview["unmatched"][number]) =>
@@ -93,6 +91,5 @@ export function overviewCsv({ mentors, unmatched }: Overview) {
     }),
     ...unmatched.map((t) => row(["No mentor", "", ""], t)),
   ];
-  // The mark at the start makes Excel read it as UTF-8.
-  return "\ufeff" + rows.map((r) => r.map(cell).join(",")).join("\r\n");
+  return toCsv(rows);
 }

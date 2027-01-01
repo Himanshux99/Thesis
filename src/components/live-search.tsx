@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { SearchIcon } from "@/components/icons/search";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -15,14 +15,23 @@ export function matches(text: string, query: string) {
 // The query stays in the address, so a reload or a shared link keeps it.
 export function useQuery(initial: string) {
   const [query, setQuery] = useState(initial);
-  const set = (value: string) => {
-    setQuery(value);
-    const url = new URL(window.location.href);
-    if (value) url.searchParams.set("q", value);
-    else url.searchParams.delete("q");
-    window.history.replaceState(null, "", url);
-  };
-  return [query, set] as const;
+  // Filtering is instant; only the address waits until typing pauses.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const url = new URL(window.location.href);
+      if (query) url.searchParams.set("q", query);
+      else url.searchParams.delete("q");
+      if (url.href !== window.location.href) window.history.replaceState(null, "", url);
+    }, 300);
+    // Rewriting the address after a link is followed would cancel that navigation.
+    const leaving = (e: MouseEvent) => (e.target as Element).closest("a") && clearTimeout(timer);
+    document.addEventListener("click", leaving, true);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("click", leaving, true);
+    };
+  }, [query]);
+  return [query, setQuery] as const;
 }
 
 export function SearchBox({ className, onValue, ...props }: React.ComponentProps<typeof Input> & { onValue: (value: string) => void }) {
@@ -93,7 +102,7 @@ export function UrgentFirst({ urgent, rest, className }: { urgent: Item[]; rest:
       {query && !first.length && !other.length && <p role="status">No team matches.</p>}
       {first.length > 0 && <h2 className="font-semibold">Needs your action ({first.length})</h2>}
       {first.length > 0 && <Matches items={urgent} className={className} />}
-      {first.length > 0 && other.length > 0 && <h2 className="pt-2 font-semibold">Other teams</h2>}
+      {other.length > 0 && <h2 className="pt-2 font-semibold">{first.length ? "Other teams" : "All teams"}</h2>}
       <Matches items={rest} className={className} />
     </>
   );

@@ -1,9 +1,10 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
-import { fromInput } from "@/lib/time";
+import { hiddenSince } from "@/modules/allocation/engine";
+import { fromInput, showTime } from "@/lib/time";
 import { audit } from "@/modules/allocation/store";
 import { HttpError, isUniqueViolation, type Viewer } from "@/modules/auth/guard";
-import { notifyAdmins, notifyTeam } from "@/modules/notifications";
+import { notifyAdmins, notifyAll, notifyTeam } from "@/modules/notifications";
 import { withTeam } from "@/modules/topics/access";
 import { FORM_LABELS, type Form } from "./forms";
 
@@ -12,26 +13,40 @@ export const getWindow = ({ scope }: Viewer, form: Form, tx: Prisma.TransactionC
 
 export const listWindows = ({ scope }: Viewer) => db.formWindow.findMany({ where: { cycleId: scope.cycleId } });
 
+// What a form's window allows, given the latest approved extension.
+export function stateOf(window: { open: boolean; startsAt?: Date | null; deadline: Date | null } | null | undefined, extendedTo?: Date | null) {
+  const now = new Date();
+  if (!window?.open || (window.startsAt && window.startsAt > now)) return { state: "closed" as const, deadline: null };
+  if (!window.deadline || window.deadline > now) return { state: "open" as const, deadline: window.deadline };
+  return extendedTo && extendedTo > now
+    ? { state: "open" as const, deadline: extendedTo }
+    : { state: "locked" as const, deadline: window.deadline };
+}
+
 // Checked on every request, so the form locks at the exact time. Stopping the form overrides extensions.
 export async function formState(form: Form, teamId: string, tx: Prisma.TransactionClient = db) {
   // The team's batch, which for a mentor need not be the one on screen.
   const window = await tx.formWindow.findFirst({ where: { form, cycle: { teams: { some: { id: teamId } } } } });
-  if (!window?.open) return { state: "closed" as const, deadline: null };
-  const now = new Date();
-  if (!window.deadline || window.deadline > now) return { state: "open" as const, deadline: window.deadline };
+  const state = stateOf(window);
+  if (state.state !== "locked") return state;
   const extension = await tx.formExtension.findFirst({
-    where: { teamId, form, status: "approved", newDeadline: { gt: now } },
+    where: { teamId, form, status: "approved" },
     orderBy: { newDeadline: "desc" },
   });
-  return extension
-    ? { state: "open" as const, deadline: extension.newDeadline }
-    : { state: "locked" as const, deadline: window.deadline };
+  return stateOf(window, extension?.newDeadline);
 }
 
-export async function saveForm(viewer: Viewer, form: Form, open: boolean, input: string) {
+export async function saveForm(viewer: Viewer, form: Form, mode: "yes" | "no" | "later", input: string, startInput = "") {
   const { user, scope } = viewer;
   const deadline = input ? fromInput(input) : null;
   const before = await getWindow(viewer, form);
+  const now = new Date();
+  const open = mode !== "no";
+  const scheduled = mode === "later" && startInput ? fromInput(startInput) : null;
+  if (mode === "later" && !(scheduled && scheduled > now)) throw new HttpError(400, "Set a start time in the future");
+  if (scheduled && deadline && deadline <= scheduled) throw new HttpError(400, "The deadline must be after the start time");
+  // A start that has passed is kept, so the daily job can still announce it.
+  const startsAt = scheduled ?? (mode === "yes" && before?.startsAt && before.startsAt <= now ? before.startsAt : null);
   // An unchanged past deadline is fine (stopping a finished form); a new one must be ahead.
   const minute = (date?: Date | null) => date && Math.floor(date.getTime() / 60_000);
   if (deadline && minute(deadline) !== minute(before?.deadline) && deadline <= new Date()) {
@@ -40,14 +55,24 @@ export async function saveForm(viewer: Viewer, form: Form, open: boolean, input:
   await db.$transaction(async (tx) => {
     await tx.formWindow.upsert({
       where: { cycleId_form: { cycleId: scope.cycleId, form } },
-      create: { cycleId: scope.cycleId, form, open, deadline },
-      update: { open, deadline },
+      create: { cycleId: scope.cycleId, form, open, startsAt, deadline },
+      update: { open, startsAt, deadline },
     });
     await audit(tx, scope.cycleId, user.id, `${form}Form.saved`, {
-      before: before && { open: before.open, deadline: before.deadline?.toISOString() ?? null },
-      after: { open, deadline: deadline?.toISOString() ?? null },
+      before: before && { open: before.open, startsAt: before.startsAt?.toISOString() ?? null, deadline: before.deadline?.toISOString() ?? null },
+      after: { open, startsAt: startsAt?.toISOString() ?? null, deadline: deadline?.toISOString() ?? null },
     });
   });
+  const wasLive = before?.open && !(before.startsAt && before.startsAt > now);
+  if (!open || scheduled || wasLive || (deadline && deadline <= new Date())) return;
+  const since = hiddenSince(await db.cycle.findUniqueOrThrow({ where: { id: scope.cycleId } }));
+  const teams = await db.team.findMany({
+    where: { cycleId: scope.cycleId, requests: { some: { status: "accepted", ...(since && { decidedAt: { lt: since } }) } } },
+    select: { id: true },
+  });
+  const text = `${FORM_LABELS[form]} is open${deadline ? ` until ${showTime(deadline)}` : ""}`;
+  const link = form === "topic" ? "/student/topics" : "/student/reviews";
+  await notifyAll(teams.map((team) => ({ teamId: team.id, text, link, push: true })));
 }
 
 export async function requestExtension(viewer: Viewer, teamId: string, form: Form, reason: string) {

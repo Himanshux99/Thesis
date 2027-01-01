@@ -14,6 +14,12 @@ export class HttpError extends Error {
   }
 }
 
+export class PasswordChangeNeeded extends HttpError {
+  constructor() {
+    super(403, "Set your own password first");
+  }
+}
+
 // The batches (cycles) a person may open. Staff see their department's; students their own, now and before.
 async function batchesFor({ id, role, cycleId, departmentId }: { id: string; role: Role; cycleId?: string | null; departmentId: string }) {
   const list = (where: Prisma.CycleWhereInput) =>
@@ -40,12 +46,13 @@ export async function getViewer(headers: Headers) {
     batchesFor({ id, role: role as Role, cycleId, departmentId: departmentId! }),
   ]);
   if (user.disabledAt) throw new HttpError(401, "This account is disabled");
+  if (user.mustChangePassword) throw new PasswordChangeNeeded();
   // The switcher's cookie only picks among batches this person may see.
   const chosen = headers.get("cookie")?.match(/(?:^|;\s*)batch=([^;]+)/)?.[1];
   const current = user.role === "student" ? batches.find((b) => b.id === user.cycleId) : batches[0];
   const cycle = batches.find((b) => b.id === chosen) ?? current;
   // An admin of a new department gets in without one, to create it.
-  if (!cycle && user.role !== "super_admin") throw new HttpError(409, "Your department has no open batch");
+  if (!cycle && user.role !== "super_admin") throw new HttpError(409, user.role === "student" ? "Your account is not in a batch. Ask your admin" : "Your department has no open batch");
   return {
     user,
     batches,

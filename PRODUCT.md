@@ -21,7 +21,7 @@ Deadlines drive everything and are shown in IST. Several actions cannot be undon
 Mobile responsive throughout. Email is off. Sign-up is `@vit.edu.in` only.
 
 ## Brand Commitments
-Name: Project Hub. Neutral: black, white and grey, with colour only for status. No college logo.
+Name: Project Hub. Light greys with one orange accent (`--brand`) for primary actions, the current place, progress and selection; other colour only for status. Inter Tight, with Instrument Serif italic for one word in public headings. The visual reference is `project-hub.html`. No college logo.
 
 ## Product Principles
 - Lead with the current status and the next action.

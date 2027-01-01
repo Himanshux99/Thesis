@@ -9,8 +9,7 @@ export async function createWorld({ students = 0, mentors = 0 } = {}) {
   const tag = randomUUID().slice(0, 8);
   const department = await db.department.create({ data: { code: `T-${tag}` } });
   // No domain minimum, so tests about other rules can lock a team directly.
-  const cycle = await db.cycle.create({ data: { name: "2026-27", departmentId: department.id, minDomains: 0 } });
-  await db.division.create({ data: { departmentId: department.id, name: "A" } });
+  const cycle = await db.cycle.create({ data: { name: "2026-27", departmentId: department.id, minDomains: 0, divisions: { IT: ["A"] } } });
 
   const make = async (role: "student" | "mentor" | "super_admin", n: number) => {
     const email = `${role}${n}.${tag}@vit.edu.in`;
@@ -20,7 +19,7 @@ export async function createWorld({ students = 0, mentors = 0 } = {}) {
       password: PASSWORD,
       role,
       departmentId: department.id,
-      ...(role === "student" && { cycleId: cycle.id, division: "A" }),
+      ...(role === "student" && { cycleId: cycle.id, branch: "IT", division: "A" }),
     });
     return { id: user.id, name: user.name, email };
   };

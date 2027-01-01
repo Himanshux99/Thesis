@@ -2,9 +2,12 @@
 import webpush from "web-push";
 import type { PushSubscription } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { currentStage } from "@/lib/sim";
 
 export async function sendEmail(to: string, subject: string) {
   const { EMAIL_ENABLED, RESEND_API_KEY, EMAIL_FROM, BETTER_AUTH_URL } = process.env;
+  // Testing copies hold made-up addresses that may belong to real people.
+  if (currentStage()) return;
   if (EMAIL_ENABLED !== "true" || !RESEND_API_KEY || !EMAIL_FROM) return;
   // shortcut: no retry or daily quota handling (Resend free: 100 a day); queue before department-wide mail.
   const response = await fetch("https://api.resend.com/emails", {

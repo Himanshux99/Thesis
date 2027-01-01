@@ -9,11 +9,29 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ARCHIVE_TYPES, FILE_TYPES, MAX_BYTES } from "@/modules/files/rules";
 
-async function post(url: string, body: object) {
+export async function post(url: string, body: object) {
   const response = await fetch(url, { method: "POST", headers: jsonHeaders(), body: JSON.stringify(body) });
   const data = await response.json().catch(() => null);
   if (!response.ok) throw new Error(data?.error ?? "Something went wrong");
   return data;
+}
+
+// What is wrong with a chosen file, or "" if it may be sent.
+export function fileError(file: File, project = false) {
+  const types = project ? { ...FILE_TYPES, ...ARCHIVE_TYPES } : FILE_TYPES;
+  if (!types[extension(file)]) return project ? "Only documents, PDFs, images, ZIP and RAR are allowed" : "Only documents, PDFs and images are allowed";
+  return !file.size || file.size > MAX_BYTES ? "Files must be 10 MB or less, and not empty" : "";
+}
+
+const extension = (file: File) => file.name.slice(file.name.lastIndexOf(".")).toLowerCase();
+
+export async function uploadFile(file: File, target: { teamId: string; topicId: string | null; contributionId?: string | null; project?: boolean }) {
+  const type = { ...FILE_TYPES, ...ARCHIVE_TYPES }[extension(file)];
+  const { id, url } = await post("/api/files", { ...target, name: file.name, type, size: file.size });
+  // A blocked or dropped request throws; say the same as for a refused one.
+  const put = await fetch(url, { method: "PUT", headers: { "content-type": type }, body: file }).catch(() => null);
+  if (!put?.ok) throw new Error("The file could not be uploaded. Try again, or tell the admin.");
+  await post(`/api/files/${id}`, {});
 }
 
 // The file goes from the browser straight to storage; the API only issues the URL and records it.
@@ -42,17 +60,12 @@ export function Upload({
   async function send(input: HTMLInputElement) {
     const file = input.files?.[0];
     if (!file) return;
-    setError("");
-    const type = types[file.name.slice(file.name.lastIndexOf(".")).toLowerCase()];
-    if (!type) setError(project ? "Only documents, PDFs, images, ZIP and RAR are allowed" : "Only documents, PDFs and images are allowed");
-    else if (!file.size || file.size > MAX_BYTES) setError("Files must be 10 MB or less, and not empty");
-    else {
+    const problem = fileError(file, project);
+    setError(problem);
+    if (!problem) {
       setSending(true);
       try {
-        const { id: uploadId, url } = await post("/api/files", { teamId, topicId, contributionId, project, name: file.name, type, size: file.size });
-        const put = await fetch(url, { method: "PUT", headers: { "content-type": type }, body: file });
-        if (!put.ok) throw new Error("The upload failed. Try again");
-        await post(`/api/files/${uploadId}`, {});
+        await uploadFile(file, { teamId, topicId, contributionId, project });
         startRefresh(() => router.refresh());
       } catch (error) {
         setError((error as Error).message);

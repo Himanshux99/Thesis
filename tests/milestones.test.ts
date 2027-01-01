@@ -1,5 +1,6 @@
 // The checks of M2 to M5, M8 and M9.
 import { describe, expect, it, vi } from "vitest";
+import { POST as divisions } from "@/app/api/admin/divisions/route";
 import { POST as cycleSettings } from "@/app/api/admin/cycle-settings/route";
 import { POST as newCycle } from "@/app/api/admin/cycles/route";
 import { POST as lists } from "@/app/api/admin/lists/route";
@@ -90,7 +91,7 @@ describe("M2: accounts and roles", () => {
     expect((await call(manageUser, admin, { action: "disable" }, other.mentors[0].id)).status).toBe(404);
     expect((await call(manageUser, admin, { action: "password", password: "12345678" }, other.students[0].id)).status).toBe(404);
     expect((await call(adminTeams, admin, { students: [other.students[0].id] })).status).toBe(409);
-    const theirs = await db.domain.create({ data: { departmentId: other.department.id, name: "Theirs" } });
+    const theirs = await db.domain.create({ data: { cycleId: other.cycle.id, name: "Theirs" } });
     expect((await call(lists, admin, { list: "domain", action: "remove", value: theirs.id })).status).toBe(404);
   });
 });
@@ -103,7 +104,7 @@ describe("M3: cycle settings", () => {
     await newTeam(student);
     expect((await call(lists, admin, { list: "domain", action: "add", value: "Web" })).status).toBe(200);
     expect((await call(lists, admin, { list: "domain", action: "add", value: "Web" })).status).toBe(409);
-    expect((await call(lists, admin, { list: "division", action: "add", value: "b" })).status).toBe(200);
+    expect((await call(divisions, admin, { table: JSON.stringify({ IT: ["a", "b"] }) })).status).toBe(200);
     expect((await call(cycleSettings, admin, { formationDeadline: day(-1), minDomains: 0 })).status).toBe(400);
     expect((await call(cycleSettings, admin, { formationDeadline: "", minDomains: 5 })).status).toBe(400);
     expect((await call(cycleSettings, admin, { formationDeadline: day(3), minDomains: 1 })).status).toBe(200);
@@ -113,7 +114,7 @@ describe("M3: cycle settings", () => {
     expect((await call(newCycle, admin, { name: "2027-28" })).status).toBe(409);
 
     const actions = (await db.auditLog.findMany({ where: { actorId: admin.id } })).map((a) => a.action);
-    expect(actions.sort()).toEqual(["cycle.created", "cycle.saved", "division.add", "domain.add", "marking.saved"]);
+    expect(actions.sort()).toEqual(["cycle.created", "cycle.saved", "divisions.saved", "domain.add", "marking.saved"]);
     // The new batch runs beside the old one.
     expect(await db.cycle.count({ where: { departmentId: w.department.id, active: true } })).toBe(2);
     expect((await call(newCycle, admin, { close: w.cycle.id })).status).toBe(200);
@@ -133,7 +134,7 @@ describe("M4: team rules", () => {
     const departmentId = w.department.id;
     await db.cycle.update({ where: { id: w.cycle.id }, data: { minDomains: 2 } });
     const ids = [];
-    for (const name of ["Web", "AI", "IoT"]) ids.push((await db.domain.create({ data: { departmentId, name } })).id);
+    for (const name of ["Web", "AI", "IoT"]) ids.push((await db.domain.create({ data: { cycleId: w.cycle.id, name } })).id);
     await newTeam(a);
     await newTeam(b);
     await call(domains, a, { domainIds: ids.slice(0, 1) });
@@ -168,7 +169,7 @@ describe("M5: formation deadline", () => {
     expect((await call(leaveTeam, member)).status).toBe(409);
     expect((await call(lockTeam, leader)).status).toBe(409);
 
-    const free = await listUnteamed(await viewerOf(admin), "A");
+    const free = await listUnteamed(await viewerOf(admin), "IT A");
     expect(free.map((s) => s.id).sort()).toEqual([c.id, d.id, e.id].sort());
     expect((await call(adminTeams, admin, { teams: [`${c.id},${d.id}`, `${d.id},${e.id}`] })).status).toBe(400);
     expect((await call(adminTeams, admin, { teams: [`${c.id},${member.id}`] })).status).toBe(409);
@@ -201,6 +202,15 @@ describe("M8: notifications", () => {
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
     quiet.mockRestore();
+
+    // One at a time, and only your own.
+    const [one] = await db.notification.createManyAndReturn({ data: [{ userId: a.id, text: "x" }, { userId: a.id, text: "y" }] });
+    const unread = () => db.notification.count({ where: { userId: a.id, readAt: null } });
+    const before = await unread();
+    await call(readNotices, w.students[1], { id: one.id });
+    expect(await unread()).toBe(before);
+    expect((await call(readNotices, a, { id: one.id })).status).toBe(200);
+    expect(await unread()).toBe(before - 1);
 
     expect((await call(readNotices, a)).status).toBe(200);
     expect(await db.notification.count({ where: { userId: a.id, readAt: null } })).toBe(0);

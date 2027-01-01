@@ -5,7 +5,8 @@ import type { ReviewNumber } from "@/modules/workflow/forms";
 
 export async function saveMeetLink(viewer: Viewer, teamId: string, number: ReviewNumber | undefined, url: string) {
   await withTeam(viewer, teamId, async (tx, team) => {
-    if (team.leaderId !== viewer.user.id) throw new HttpError(403, "Only the team leader can do this");
+    // `withTeam` already limits staff to the accepted mentor and the admin.
+    if (viewer.user.role === "student" && team.leaderId !== viewer.user.id) throw new HttpError(403, "Only the team leader can do this");
     const meetLink = url || null;
     if (number) {
       const { count } = await tx.review.updateMany({ where: { teamId, number }, data: { meetLink } });
